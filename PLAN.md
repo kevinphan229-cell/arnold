@@ -47,7 +47,28 @@ vite-plugin-pwa. Claude and GitHub APIs called directly from the browser.
 Multi-week programs, weekly calendar scheduling, body metrics/photos, health-app
 sync, GPS.
 
+## Visual design
+Layout inspired by a dark card-based workout UI: round header buttons, stats
+strip, exercise cards with pill set rows, floating "Add Exercise" button.
+Font: Inter. Mockups: https://claude.ai/artifact/Tcjx8Tse82GV9qohNK1WrH
+
+Two themes, following the phone's light/dark setting, with a manual override
+in Settings:
+
+| Token | Dark — "Deep Navy" | Light — "Split" |
+|---|---|---|
+| Background | `#070D1A` | `#F3F5F9` |
+| Surface (cards) | `#0F1829` | `#FFFFFF` |
+| Chip / input | `#19253B` | `#EEF1F6` |
+| Text | `#EEF3FF` | `#0D1424` |
+| Muted text | `#8A9AB8` | `#5D6678` |
+| Line | `#1F2C44` | `#DDE2EB` |
+| Accent | `#7CC4FF` (ice blue) | `#2F6BFF` (cobalt) |
+| On accent | `#04203A` | `#FFFFFF` |
+| Header / stats panel | same as background | navy `#0B1B3A`, white text |
+| Primary button | `#EEF3FF` on `#070D1A` text | `#0B1B3A`, white text |
+| Cardio tag | `#F5B544` | `#B45309` |
+
 ## Open items
-- [ ] Visual direction: user is collecting inspiration; then 2–3 clickable
-      mockups (Home + live Workout) to choose from.
+- [x] Visual direction: Deep Navy (dark) + Split (light).
 - [ ] Final approval of this plan before building.
