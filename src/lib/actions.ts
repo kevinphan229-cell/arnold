@@ -1,0 +1,175 @@
+import { db } from './db';
+import { uid } from './id';
+import { scheduleSync } from './gist';
+import { toKg, toKm } from './units';
+import type { GeneratedWorkout } from './coach';
+import type { Exercise, SetEntry, Settings, Template, Workout, WorkoutExercise } from './types';
+
+export type Holder = 'workouts' | 'templates';
+
+/** Read-modify-write on a workout or template's exercise list. */
+export async function mutate(holder: Holder, id: string, fn: (exs: WorkoutExercise[]) => WorkoutExercise[] | void) {
+  await db.transaction('rw', db[holder], async () => {
+    const item = await db[holder].get(id);
+    if (!item) return;
+    const copy = structuredClone(item.exercises);
+    const out = fn(copy) ?? copy;
+    const patch: Partial<Workout & Template> = { exercises: out };
+    if (holder === 'templates') patch.updatedAt = Date.now();
+    await db[holder].update(id, patch);
+  });
+}
+
+export const newSet = (from?: Partial<SetEntry>): SetEntry => ({
+  id: uid(),
+  weightKg: from?.weightKg,
+  reps: from?.reps,
+  durationSec: from?.durationSec,
+  distanceKm: from?.distanceKm,
+  done: false,
+});
+
+const defaultSetCount = (e: Exercise) => (e.kind === 'cardio' ? 1 : 3);
+
+export const addExercises = (holder: Holder, id: string, exercises: Exercise[]) =>
+  mutate(holder, id, (exs) => {
+    for (const e of exercises) {
+      exs.push({ id: uid(), exerciseId: e.id, sets: Array.from({ length: defaultSetCount(e) }, () => newSet()) });
+    }
+  });
+
+export const updateSet = (holder: Holder, id: string, weId: string, setId: string, patch: Partial<SetEntry>) =>
+  mutate(holder, id, (exs) => {
+    const s = exs.find((e) => e.id === weId)?.sets.find((x) => x.id === setId);
+    if (s) Object.assign(s, patch);
+  });
+
+export const addSet = (holder: Holder, id: string, weId: string) =>
+  mutate(holder, id, (exs) => {
+    const we = exs.find((e) => e.id === weId);
+    if (!we) return;
+    const last = we.sets[we.sets.length - 1];
+    we.sets.push(newSet(last));
+  });
+
+export const removeSet = (holder: Holder, id: string, weId: string, setId: string) =>
+  mutate(holder, id, (exs) => {
+    const we = exs.find((e) => e.id === weId);
+    if (we) we.sets = we.sets.filter((s) => s.id !== setId);
+  });
+
+export const removeExercise = (holder: Holder, id: string, weId: string) =>
+  mutate(holder, id, (exs) => exs.filter((e) => e.id !== weId));
+
+export const moveExercise = (holder: Holder, id: string, weId: string, dir: -1 | 1) =>
+  mutate(holder, id, (exs) => {
+    const i = exs.findIndex((e) => e.id === weId);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= exs.length) return;
+    [exs[i], exs[j]] = [exs[j], exs[i]];
+  });
+
+export const replaceExercise = (holder: Holder, id: string, weId: string, exerciseId: string) =>
+  mutate(holder, id, (exs) => {
+    const we = exs.find((e) => e.id === weId);
+    if (we) {
+      we.exerciseId = exerciseId;
+      we.sets = we.sets.map((s) => ({ ...newSet(), done: false, id: s.id }));
+    }
+  });
+
+const defaultName = () => {
+  const h = new Date().getHours();
+  return h < 11 ? 'Morning Workout' : h < 17 ? 'Afternoon Workout' : 'Evening Workout';
+};
+
+export const getActiveWorkout = () => db.workouts.filter((w) => w.endedAt == null).first();
+
+export async function startWorkout(opts: { template?: Template; name?: string; exercises?: WorkoutExercise[] } = {}) {
+  const active = await db.workouts.filter((w) => w.endedAt == null).first();
+  if (active) return active.id;
+  const src = opts.exercises ?? opts.template?.exercises ?? [];
+  const w: Workout = {
+    id: uid(),
+    name: opts.name ?? opts.template?.name ?? defaultName(),
+    startedAt: Date.now(),
+    templateId: opts.template?.id,
+    exercises: src.map((e) => ({ id: uid(), exerciseId: e.exerciseId, note: e.note, sets: e.sets.map((s) => newSet(s)) })),
+  };
+  await db.workouts.add(w);
+  return w.id;
+}
+
+export async function finishWorkout(id: string, dropIncomplete: boolean) {
+  await db.transaction('rw', db.workouts, async () => {
+    const w = await db.workouts.get(id);
+    if (!w) return;
+    let exercises = w.exercises;
+    if (dropIncomplete) {
+      exercises = exercises.map((e) => ({ ...e, sets: e.sets.filter((s) => s.done) })).filter((e) => e.sets.length);
+    }
+    await db.workouts.update(id, { endedAt: Date.now(), exercises });
+  });
+  scheduleSync(3000);
+}
+
+export const discardWorkout = (id: string) => db.workouts.delete(id);
+export const deleteWorkout = (id: string) => db.workouts.delete(id);
+
+/** Copies a workout's exercises (with the values used) into a template. */
+export async function saveAsTemplate(w: Workout, templateId?: string) {
+  const exercises = w.exercises
+    .map((e) => ({
+      id: uid(),
+      exerciseId: e.exerciseId,
+      note: e.note,
+      sets: (e.sets.some((s) => s.done) ? e.sets.filter((s) => s.done) : e.sets).map((s) => newSet(s)),
+    }))
+    .filter((e) => e.sets.length);
+  if (templateId) {
+    await db.templates.update(templateId, { exercises, updatedAt: Date.now() });
+    return templateId;
+  }
+  const t: Template = { id: uid(), name: w.name, exercises, updatedAt: Date.now() };
+  await db.templates.add(t);
+  return t.id;
+}
+
+export async function newTemplate(name = 'New Template') {
+  const t: Template = { id: uid(), name, exercises: [], updatedAt: Date.now() };
+  await db.templates.add(t);
+  return t.id;
+}
+
+export async function createCustomExercise(e: Omit<Exercise, 'id' | 'custom'>) {
+  const ex: Exercise = { ...e, id: 'c-' + uid(), custom: true };
+  await db.exercises.add(ex);
+  return ex;
+}
+
+/** Turns a coach-generated plan into workout exercises, creating custom exercises for unknown names. */
+export async function materialize(g: GeneratedWorkout, library: Exercise[], s: Settings): Promise<WorkoutExercise[]> {
+  const byName = new Map(library.map((e) => [e.name.toLowerCase(), e]));
+  const out: WorkoutExercise[] = [];
+  for (const ge of g.exercises) {
+    let ex = byName.get(ge.name.toLowerCase());
+    if (!ex) {
+      ex = await createCustomExercise({ name: ge.name, kind: ge.kind, muscles: ge.muscles.length ? ge.muscles : ['Other'] });
+      byName.set(ex.name.toLowerCase(), ex);
+    }
+    out.push({
+      id: uid(),
+      exerciseId: ex.id,
+      note: ge.note ?? undefined,
+      sets: (ge.sets.length ? ge.sets : [{ weight: null, reps: null, duration_sec: null, distance: null }]).map((gs) =>
+        newSet({
+          weightKg: gs.weight ? toKg(gs.weight, s.weightUnit) : undefined,
+          reps: gs.reps ?? undefined,
+          durationSec: gs.duration_sec ?? undefined,
+          distanceKm: gs.distance ? toKm(gs.distance, s.distanceUnit) : undefined,
+        }),
+      ),
+    });
+  }
+  return out;
+}

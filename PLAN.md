@@ -71,4 +71,4 @@ in Settings:
 
 ## Open items
 - [x] Visual direction: Deep Navy (dark) + Split (light).
-- [ ] Final approval of this plan before building.
+- [x] Plan approved; v1 built.
