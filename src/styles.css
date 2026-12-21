@@ -771,6 +771,42 @@ textarea.input {
   transition: width 0.25s linear;
 }
 
+/* ---------- suggestions & insights ---------- */
+.suggest {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--accent-soft);
+  border-radius: 14px;
+  padding: 8px 8px 8px 10px;
+  margin-bottom: 4px;
+}
+.suggest.deload,
+.suggest.hold {
+  background: var(--chip);
+}
+.suggest-icon {
+  color: var(--accent);
+  display: inline-flex;
+}
+.suggest.deload .suggest-icon {
+  color: var(--cardio);
+}
+.suggest-target {
+  font-size: 14px;
+  font-weight: 650;
+}
+.insight {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px 0;
+}
+.insight .ic {
+  color: var(--cardio);
+  margin-top: 1px;
+}
+
 /* ---------- interval timer ---------- */
 .timer-face {
   display: flex;

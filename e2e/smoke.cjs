@@ -27,7 +27,7 @@ function sse(text) {
 
 (async () => {
   const browser = await chromium.launch();
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'dark', hasTouch: true });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'dark', hasTouch: true, permissions: ['clipboard-read', 'clipboard-write'] });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(`[${step}] pageerror: ${e.message}`));
   page.on('console', (m) => m.type() === 'error' && errors.push(`[${step}] console: ${m.text()}`));
@@ -118,6 +118,12 @@ function sse(text) {
   await page.getByText('In progress').waitFor();
   const prevText = await page.getByRole('button', { name: /Use previous: 135 × 8/ }).first().textContent();
   if (!prevText.includes('135')) throw new Error('previous column missing');
+  log('progression suggestion');
+  await page.getByText('Next: 140 lb × 8').waitFor();
+  await page.getByRole('button', { name: 'Use suggestion 140 lb × 8' }).click();
+  await page.waitForTimeout(200);
+  if ((await page.getByLabel('Set 2 weight in lb').first().inputValue()) !== '140') throw new Error('suggestion not applied');
+  await shot('04b-suggestion');
   await page.getByLabel('Set 1 weight in lb').fill('145');
   await page.getByRole('button', { name: 'Mark set 1 done' }).first().click(); // reps filled from previous
   const reps = await page.getByLabel('Set 1 reps').inputValue();
@@ -164,14 +170,43 @@ function sse(text) {
   await page.getByRole('button', { name: 'Pause' }).click();
   await page.getByRole('button', { name: 'Back', exact: true }).click();
 
-  log('coach chat from workout (no key)');
+  log('coach from workout (free, no key)');
   await page.getByRole('button', { name: 'Ask the coach' }).click();
-  await page.getByText('Add your Anthropic API key').waitFor();
+  await page.getByRole('button', { name: 'The bench is taken. What can I swap in?' }).click();
+  await page.getByRole('button', { name: 'Copy question for Claude' }).click();
+  await page.getByRole('button', { name: 'Copied' }).waitFor();
+  const askClip = await page.evaluate(() => navigator.clipboard.readText());
+  if (!askClip.includes('The bench is taken') || !askClip.includes('middle of this workout')) throw new Error('ask prompt wrong: ' + askClip.slice(0, 200));
+  await shot('16b-free-ask');
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   log('discard empty workout');
   await page.getByRole('button', { name: 'Finish workout' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Discard workout' }).click();
   await page.getByRole('button', { name: 'Start empty workout' }).waitFor();
+
+  log('starter programs');
+  await page.getByRole('button', { name: 'Browse starter programs' }).click();
+  await page.getByRole('button', { name: /Push \/ Pull \/ Legs/ }).click();
+  await shot('18-program');
+  await page.getByRole('button', { name: 'Add 3 templates' }).click();
+  await page.getByRole('button', { name: 'Start Legs' }).waitFor();
+
+  log('free coach build (copy prompt, paste reply)');
+  await page.getByRole('button', { name: 'Coach' }).click();
+  await page.getByRole('button', { name: 'Leg day focused on strength' }).click();
+  await page.getByRole('button', { name: 'Copy prompt for Claude' }).click();
+  await page.getByRole('button', { name: 'Copied' }).waitFor();
+  const clip = await page.evaluate(() => navigator.clipboard.readText());
+  if (!clip.includes('Build me a workout: Leg day focused on strength') || !clip.includes('```json') || !clip.includes('Bench Press: 145lb')) throw new Error('plan prompt wrong:\n' + clip.slice(0, 600));
+  if (await page.getByText('Build in app instead').count()) throw new Error('API button shown without key');
+  await page.locator('#build-reply').fill('Great choice!\n```json\n' + JSON.stringify(PLAN, null, 2) + '\n```\nEnjoy.');
+  await page.getByRole('button', { name: 'Import workout' }).click();
+  await page.locator('p', { hasText: 'Upper body push/pull with dumbbells.' }).waitFor();
+  await shot('14b-free-build');
+  await page.getByRole('button', { name: 'Save template' }).click();
+  await page.getByRole('button', { name: 'Home' }).click();
+  await page.getByRole('button', { name: 'Start Dumbbell Upper' }).waitFor();
+  if (anthropicCalls.length) throw new Error('free mode called the API');
 
   log('settings: key, gist, theme');
   await page.getByRole('button', { name: 'Settings' }).click();
@@ -197,8 +232,8 @@ function sse(text) {
   log('coach build');
   await page.getByRole('button', { name: 'Coach' }).click();
   await page.getByRole('button', { name: 'Leg day focused on strength' }).click();
-  await page.getByRole('button', { name: 'Build workout' }).click();
-  await page.getByText('Dumbbell Upper').waitFor();
+  await page.getByRole('button', { name: 'Build in app instead (uses API key)' }).click();
+  await page.locator('p', { hasText: 'Upper body push/pull with dumbbells.' }).waitFor();
   await shot('14-coach-build-light');
   const gen = anthropicCalls[anthropicCalls.length - 1];
   if (gen.body.model !== 'claude-opus-5-5' || !gen.headers['anthropic-dangerous-direct-browser-access']) throw new Error('bad coach request ' + JSON.stringify(gen.headers));
@@ -222,7 +257,7 @@ function sse(text) {
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await page.getByRole('button', { name: 'Coach' }).click();
   await page.getByRole('button', { name: 'Review' }).click();
-  await page.getByRole('button', { name: 'Review my progress' }).click();
+  await page.getByRole('button', { name: 'Review in app instead (uses API key)' }).click();
   await page.getByText('Keep going!').waitFor();
   await shot('17-review');
 

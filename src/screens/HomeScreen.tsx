@@ -5,6 +5,8 @@ import { useUI } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
 import { MenuItem } from '../components/ExerciseCard';
+import { ProgramsSheet } from '../components/ProgramsSheet';
+import { insights } from '../lib/suggest';
 import { db } from '../lib/db';
 import { getActiveWorkout, newTemplate, startWorkout } from '../lib/actions';
 import { computePRs, doneSets, isFinished, weekStart, weekStreak, workoutDurationSec, workoutVolumeKg, PR_LABEL } from '../lib/stats';
@@ -22,12 +24,14 @@ export function HomeScreen() {
   const { open } = useNav();
   const { confirm, toast } = useUI();
   const [tplMenu, setTplMenu] = useState<Template | null>(null);
+  const [programs, setPrograms] = useState(false);
 
   const finished = useMemo(() => workouts.filter(isFinished), [workouts]);
   const streak = weekStreak(workouts);
   const thisWeek = finished.filter((w) => w.startedAt >= weekStart(Date.now())).length;
   const prs = useMemo(() => computePRs(workouts, map).events.slice(-4).reverse(), [workouts, map]);
   const last = finished[0];
+  const tips = useMemo(() => insights(workouts, map), [workouts, map]);
 
   const lastSafe = Math.max(settings.lastBackupAt, settings.lastSyncAt);
   const needsBackup = finished.length > 0 && Date.now() - lastSafe > settings.backupReminderDays * DAY;
@@ -97,6 +101,27 @@ export function HomeScreen() {
           <Icon name="plus" /> Start empty workout
         </button>
 
+        {tips.length > 0 && (
+          <>
+            <div className="section-title">
+              <span>Insights</span>
+            </div>
+            <div className="card list" style={{ padding: '0 14px' }}>
+              {tips.map((t, i) => (
+                <div key={i} className="insight">
+                  <span className="ic" aria-hidden="true">
+                    <Icon name={t.kind === 'plateau' ? 'chart' : 'body'} />
+                  </span>
+                  <div className="grow">
+                    <div style={{ fontWeight: 600 }}>{t.title}</div>
+                    <div className="meta">{t.detail}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+
         <div className="section-title">
           <span>Templates</span>
           <button
@@ -130,8 +155,17 @@ export function HomeScreen() {
         ) : loaded && (
           <div className="card empty">
             <h3>No templates yet</h3>
-            <p>Save a routine like “Push Day” to start it with one tap, or ask the coach to build one.</p>
+            <p>Save a routine like “Push Day” to start it with one tap, or pick a starter program.</p>
+            <button className="btn primary" style={{ marginTop: 12 }} onClick={() => setPrograms(true)}>
+              Browse programs
+            </button>
           </div>
+        )}
+
+        {templates.length > 0 && (
+          <button className="btn ghost small" style={{ alignSelf: 'flex-start', marginTop: -6 }} onClick={() => setPrograms(true)}>
+            Browse starter programs
+          </button>
         )}
 
         {prs.length > 0 && (
@@ -198,6 +232,8 @@ export function HomeScreen() {
           </div>
         )}
       </div>
+
+      {programs && <ProgramsSheet onClose={() => setPrograms(false)} />}
 
       {tplMenu && (
         <Sheet title={tplMenu.name} onClose={() => setTplMenu(null)}>

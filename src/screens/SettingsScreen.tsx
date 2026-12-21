@@ -270,7 +270,11 @@ export function SettingsScreen() {
           )}
         </Group>
 
-        <Group title="AI coach">
+        <Group title="In-app coach (optional, paid)">
+          <p className="muted">
+            The Coach tab works for free with the Claude app. Adding an Anthropic API key also lets Arnold talk to Claude
+            directly, but API usage is billed separately by Anthropic.
+          </p>
           <Secret
             label="Anthropic API key"
             value={s.anthropicKey}
@@ -278,6 +282,7 @@ export function SettingsScreen() {
             onSave={(anthropicKey) => set({ anthropicKey })}
             help="Get one at console.anthropic.com. It's stored only on this phone and sent only to Anthropic. Usage is billed to your Anthropic account."
           />
+          {s.anthropicKey && (
           <div className="field">
             <label className="label" htmlFor="model">
               Model
@@ -290,6 +295,7 @@ export function SettingsScreen() {
               ))}
             </select>
           </div>
+          )}
         </Group>
 
         <Group title="Storage">

@@ -16,6 +16,7 @@ import {
 import { fmtClock, fmtDistance, fmtWeight, toKg, toKm } from '../lib/units';
 import { unlockAudio } from '../lib/alerts';
 import { KIND_LABEL, type Exercise, type SetEntry, type Settings, type WorkoutExercise } from '../lib/types';
+import type { Suggestion } from '../lib/suggest';
 
 type Mode = 'live' | 'edit' | 'template';
 
@@ -54,6 +55,7 @@ export function ExerciseCard({
   index,
   count,
   onSetDone,
+  suggestion,
 }: {
   holder: Holder;
   holderId: string;
@@ -65,6 +67,7 @@ export function ExerciseCard({
   index: number;
   count: number;
   onSetDone?: () => void;
+  suggestion?: Suggestion;
 }) {
   const { confirm } = useUI();
   const [menu, setMenu] = useState(false);
@@ -99,6 +102,19 @@ export function ExerciseCard({
       await removeSet(holder, holderId, we.id, s.id);
   };
 
+  const applySuggestion = async () => {
+    if (!suggestion) return;
+    const todo = we.sets.filter((x) => !x.done);
+    await mutate(holder, holderId, (exs) => {
+      const x = exs.find((e) => e.id === we.id);
+      if (!x) return;
+      // Cardio targets are totals: put them on the first open set only.
+      const targets = k === 'cardio' ? todo.slice(0, 1) : todo;
+      for (const set of x.sets) if (targets.some((t) => t.id === set.id)) Object.assign(set, suggestion.apply);
+    });
+  };
+  const canApply = !!suggestion && Object.keys(suggestion.apply).length > 0 && we.sets.some((x) => !x.done);
+
   const cols =
     k === 'weight'
       ? [wu, 'Reps']
@@ -125,6 +141,26 @@ export function ExerciseCard({
           <Icon name="dots" />
         </button>
       </div>
+
+      {suggestion && mode === 'live' && (
+        <div className={`suggest ${suggestion.tone}`}>
+          <span className="suggest-icon" aria-hidden="true">
+            <Icon name={suggestion.tone === 'deload' ? 'pause' : suggestion.tone === 'hold' ? 'reset' : 'chart'} size={16} />
+          </span>
+          <div className="grow">
+            <div className="suggest-target">
+              {suggestion.tone === 'deload' ? 'Deload: ' : suggestion.tone === 'hold' ? 'Repeat: ' : 'Next: '}
+              {suggestion.target}
+            </div>
+            <div className="meta">{suggestion.why}</div>
+          </div>
+          {canApply && (
+            <button className="pill" style={{ height: 36 }} onClick={applySuggestion} aria-label={`Use suggestion ${suggestion.target}`}>
+              Use
+            </button>
+          )}
+        </div>
+      )}
 
       {(we.note || editingNote) &&
         (editingNote ? (

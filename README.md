@@ -1,7 +1,7 @@
 # Arnold
 
 A personal workout tracker that runs as an installable web app (PWA) on your phone.
-It works offline, keeps your data on your device, and has an AI coach powered by Claude.
+It works offline, keeps your data on your device, and has a free coach that works with the Claude app.
 
 ## Features
 
@@ -11,8 +11,16 @@ It works offline, keeps your data on your device, and has an AI coach powered by
   an interval timer (Tabata, EMOM, AMRAP, custom), and the screen stays awake.
 - **Progress:** per-exercise charts (est. 1RM, top weight, volume, distance, pace), personal records, weekly streaks,
   a consistency heatmap, and an editable history calendar.
-- **AI coach (Claude):** builds workouts from a prompt, reviews your progress, and answers questions mid-workout.
-  It uses your own Anthropic API key.
+- **Smart suggestions (free, offline):** a "Next" target on each exercise (add weight when you hit your reps,
+  hold when you don't, deload when a lift has stalled), with a **Use** button that fills in the sets.
+  Home shows insights such as stalled lifts and muscle groups you haven't trained lately.
+- **Starter programs:** Push/Pull/Legs, Upper/Lower, Full Body, Dumbbells Only, Bodyweight Circuit and 5K Builder,
+  added as templates in one tap.
+- **Free Claude coach:** Arnold writes a prompt with your recent training. Copy it, paste it into the Claude app,
+  then paste Claude's workout back and tap **Import workout**. Works for building workouts, progress reviews
+  and mid-workout questions, at no extra cost.
+- **Optional in-app coach:** if you add an Anthropic API key (paid, billed by Anthropic), the same features run
+  inside Arnold without switching apps.
 - **Your data is safe:** backup and restore with a JSON file, plus automatic sync to a private GitHub Gist after every workout.
 - **Two themes:** Deep Navy (dark) and Split (light). The app follows your phone's setting, or you can pick one.
 
@@ -21,7 +29,7 @@ It works offline, keeps your data on your device, and has an AI coach powered by
 1. Open the app's URL in Safari (iPhone) or Chrome (Android).
 2. Install it: on iPhone tap **Share → Add to Home Screen**; on Android tap **⋮ → Install app**.
 3. Open **Settings** (gear icon on Home):
-   - **Anthropic API key**: enables the coach. Create one at console.anthropic.com.
+   - **Anthropic API key** (optional, paid): runs the coach inside the app. Not needed for the free Claude-app flow.
    - **GitHub token**: enables automatic backup to a private gist. Create a fine-grained token with only
      **Gists: read and write** permission (or a classic token with only the `gist` scope).
 
