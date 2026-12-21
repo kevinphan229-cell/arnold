@@ -13,6 +13,7 @@ import { addExercises, deleteWorkout, discardWorkout, finishWorkout, saveAsTempl
 import { computePRs, doneSets, previousSets, workoutDurationSec, workoutVolumeKg, PR_LABEL } from '../lib/stats';
 import { fmtClock, fmtDistance, fmtDuration, fmtNumber, fmtWeight, kgTo } from '../lib/units';
 import { keepAwake } from '../lib/alerts';
+import { sessionsFor, suggestNext } from '../lib/suggest';
 import type { Workout } from '../lib/types';
 
 export function WorkoutScreen({ id }: { id: string }) {
@@ -151,6 +152,7 @@ function WorkoutView({ w }: { w: Workout }) {
               index={i}
               count={w.exercises.length}
               onSetDone={live ? () => rest.start(settings.restSec) : undefined}
+              suggestion={live ? suggestNext(ex, sessionsFor(we.exerciseId, workouts, w.id), settings) : undefined}
             />
           );
         })}

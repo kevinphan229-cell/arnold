@@ -1,4 +1,4 @@
-# Arnold — Workout App Plan (draft, pending approval)
+# Arnold — Workout App Plan
 
 ## Overview
 Single-user mobile web app (PWA). Offline-first, no accounts. Covers all training
@@ -12,8 +12,9 @@ types: strength, hypertrophy, cardio, bodyweight, and more.
 3. **History** — calendar + feed of past sessions; tap to view/edit.
 4. **Progress** — per-exercise charts (weight, estimated 1RM, volume), PR list,
    streak calendar.
-5. **Coach** — generate a workout from a prompt (one tap to start); review progress
-   from history.
+5. **Coach** — build a workout, review progress, or ask a question. Free by default:
+   copy a prompt into the Claude app and paste the reply back. Optional in-app
+   mode with the user's own (paid) API key.
 - **Overlays:** template editor, exercise library (built-in + custom, muscle groups),
   settings.
 
@@ -21,8 +22,13 @@ types: strength, hypertrophy, cardio, bodyweight, and more.
 - Planning: reusable templates + freestyle logging
 - In-workout: rest timer (vibrate/sound), previous performance, interval timer
 - Progress: per-exercise charts, PRs, streaks, editable history
-- AI coach (Claude): generate workouts, review progress, mid-workout chat.
-  Uses the user's own Anthropic API key, stored on device.
+- Smart suggestions (rule-based, offline): next-set targets with progressive
+  overload, plateau detection with deload, insights on Home (stalled lifts,
+  neglected muscle groups).
+- Starter programs: PPL, Upper/Lower, Full Body, Dumbbells Only, Bodyweight
+  Circuit, 5K Builder.
+- Coach (Claude): free copy/paste flow with the Claude app for building
+  workouts, reviews and questions; optional in-app mode with an API key.
 - Units: lb/kg and mi/km toggle
 
 ## Data safety
@@ -36,7 +42,7 @@ types: strength, hypertrophy, cardio, bodyweight, and more.
   by entering the token and tapping Restore.
 
 ## Settings
-Units, rest timer default, Anthropic API key, GitHub token + sync status,
+Units, rest timer default, optional Anthropic API key, GitHub token + sync status,
 backup/restore, backup reminder interval.
 
 ## Tech

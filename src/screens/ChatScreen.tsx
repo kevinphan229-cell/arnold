@@ -5,7 +5,9 @@ import { useExercises, useSettings, useWorkouts } from '../lib/hooks';
 import { useNav } from '../lib/nav';
 import { Markdown } from '../components/ui';
 import { Icon } from '../components/Icon';
-import { describeWorkout, friendlyError, historyContext, streamChat, type ChatMessage } from '../lib/coach';
+import { describeWorkout, historyContext, questionPrompt } from '../lib/prompts';
+import { ClaudeHandoff } from '../components/ClaudeHandoff';
+import type { ChatMessage } from '../lib/coach';
 
 /** Full-screen chat, opened from a live workout. */
 export function ChatScreen({ workoutId }: { workoutId?: string }) {
@@ -19,7 +21,7 @@ export function ChatScreen({ workoutId }: { workoutId?: string }) {
           </button>
           <div className="top-center">
             <h1>Coach</h1>
-            <div className="sub">{workoutId ? 'Knows your current workout' : 'Ask anything'}</div>
+            <div className="sub">{workoutId ? 'Includes your current workout' : 'Ask anything'}</div>
           </div>
           <span style={{ width: 44 }} />
         </div>
@@ -53,7 +55,7 @@ export function ChatPanel({ workoutId }: { workoutId?: string }) {
     end.current?.scrollIntoView({ block: 'end' });
   }, [msgs]);
 
-  if (!settings.anthropicKey) return <p className="muted">Add your Anthropic API key in Settings to chat with the coach.</p>;
+  if (!settings.anthropicKey) return <FreeAsk workoutId={workoutId} />;
 
   const send = async (text: string) => {
     if (!text.trim() || busy) return;
@@ -64,11 +66,12 @@ export function ChatPanel({ workoutId }: { workoutId?: string }) {
     setBusy(true);
     const ctx =
       historyContext(workouts, map, settings, 10) + (current ? `\n\nCurrent workout in progress:\n${describeWorkout(current, map, settings)}` : '');
+    const api = await import('../lib/coach');
     try {
-      const reply = await streamChat(next, ctx, settings, (t) => setMsgs([...next, { role: 'assistant', content: t }]), { effort: 'low' });
+      const reply = await api.streamChat(next, ctx, settings, (t) => setMsgs([...next, { role: 'assistant', content: t }]), { effort: 'low' });
       setMsgs([...next, { role: 'assistant', content: reply }]);
     } catch (e) {
-      setErr(friendlyError(e));
+      setErr(api.friendlyError(e));
       setMsgs(next.slice(0, -1));
       setDraft(text);
     } finally {
@@ -126,6 +129,36 @@ export function ChatPanel({ workoutId }: { workoutId?: string }) {
           <Icon name="send" />
         </button>
       </form>
+    </div>
+  );
+}
+
+/** No API key: hand the question (with the live workout) to the Claude app. */
+function FreeAsk({ workoutId }: { workoutId?: string }) {
+  const settings = useSettings();
+  const workouts = useWorkouts();
+  const { map } = useExercises();
+  const current = useLiveQuery(() => (workoutId ? db.workouts.get(workoutId) : undefined), [workoutId]);
+  const [q, setQ] = useState('');
+  return (
+    <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <label className="field">
+        <span className="label">Your question</span>
+        <textarea className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask about this workout, a swap, technique…" />
+      </label>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {(workoutId ? SUGGEST_WORKOUT : SUGGEST).map((s) => (
+          <button key={s} className="btn small" style={{ justifyContent: 'flex-start' }} onClick={() => setQ(s)}>
+            {s}
+          </button>
+        ))}
+      </div>
+      <ClaudeHandoff
+        build={() => questionPrompt(q, { workouts, exercises: map, settings }, current ?? undefined)}
+        disabled={!q.trim()}
+        label="Copy question for Claude"
+      />
+      <p className="meta">{current ? 'Your current workout and recent training are included.' : 'Your recent training is included.'}</p>
     </div>
   );
 }

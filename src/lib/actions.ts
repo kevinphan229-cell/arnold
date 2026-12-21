@@ -173,3 +173,23 @@ export async function materialize(g: GeneratedWorkout, library: Exercise[], s: S
   }
   return out;
 }
+
+/** Adds each day of a starter program as a template. */
+export async function addProgram(p: import('../data/programs').Program) {
+  const { slug } = await import('../data/exercises');
+  const now = Date.now();
+  const templates: Template[] = p.days.map((d, i) => ({
+    id: uid(),
+    name: d.name,
+    updatedAt: now + (p.days.length - i), // keeps day order in the newest-first list
+    exercises: d.items.map(([name, sets, target, unit = 'reps']) => ({
+      id: uid(),
+      exerciseId: slug(name),
+      sets: Array.from({ length: sets }, () =>
+        newSet(unit === 'reps' ? { reps: target } : unit === 'sec' ? { durationSec: target } : { durationSec: target * 60 }),
+      ),
+    })),
+  }));
+  await db.templates.bulkAdd(templates);
+  return templates.length;
+}
