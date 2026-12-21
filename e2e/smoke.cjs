@@ -1,0 +1,241 @@
+// End-to-end smoke test: drives the built app in Chromium at phone size, with the
+// Claude and GitHub APIs mocked. Run `npm run build && npx vite preview` first, then
+// `npm run e2e`. Needs Playwright (npm i -D playwright && npx playwright install chromium).
+const { chromium } = require('playwright');
+const OUT = process.env.SHOTS ?? require('os').tmpdir();
+const APP = process.env.APP_URL ?? 'http://localhost:4173/arnold/';
+const errors = [];
+let step = '';
+const log = (s) => { step = s; console.log('•', s); };
+
+const PLAN = {
+  name: 'Dumbbell Upper', summary: 'Upper body push/pull with dumbbells.',
+  exercises: [
+    { name: 'Dumbbell Bench Press', kind: 'weight', muscles: ['Chest'], sets: [{ weight: 50, reps: 10, duration_sec: null, distance: null }, { weight: 50, reps: 10, duration_sec: null, distance: null }], note: 'Control the descent' },
+    { name: 'Renegade Row', kind: 'weight', muscles: ['Back'], sets: [{ weight: 30, reps: 8, duration_sec: null, distance: null }], note: null },
+  ],
+};
+function sse(text) {
+  const ev = (type, data) => `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`;
+  return ev('message_start', { message: { id: 'm', type: 'message', role: 'assistant', model: 'claude-opus-5-5', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } } }) +
+    ev('content_block_start', { index: 0, content_block: { type: 'text', text: '' } }) +
+    text.match(/.{1,20}/gs).map((t) => ev('content_block_delta', { index: 0, delta: { type: 'text_delta', text: t } })).join('') +
+    ev('content_block_stop', { index: 0 }) +
+    ev('message_delta', { delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 10 } }) +
+    ev('message_stop', {});
+}
+
+(async () => {
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'dark', hasTouch: true });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => errors.push(`[${step}] pageerror: ${e.message}`));
+  page.on('console', (m) => m.type() === 'error' && errors.push(`[${step}] console: ${m.text()}`));
+
+  // ---- mocks ----
+  const anthropicCalls = [];
+  await ctx.route('https://api.anthropic.com/**', async (route) => {
+    const body = JSON.parse(route.request().postData() || '{}');
+    anthropicCalls.push({ headers: route.request().headers(), body });
+    if (body.stream) {
+      return route.fulfill({ status: 200, headers: { 'content-type': 'text/event-stream', 'access-control-allow-origin': '*' }, body: sse('## Summary\n- **Consistency** is solid.\n- Add a set to bench.\n\nKeep going!') });
+    }
+    return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ id: 'm', type: 'message', role: 'assistant', model: body.model, content: [{ type: 'text', text: JSON.stringify(PLAN) }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } }) });
+  });
+  let gist = null;
+  const ghCalls = [];
+  await ctx.route('https://api.github.com/**', async (route) => {
+    const r = route.request(); const u = new URL(r.url());
+    ghCalls.push(`${r.method()} ${u.pathname}`);
+    const json = (o, s = 200) => route.fulfill({ status: s, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(o) });
+    if (r.method() === 'GET' && u.pathname === '/gists') return json(gist ? [gist] : []);
+    if (r.method() === 'POST' && u.pathname === '/gists') { const b = JSON.parse(r.postData()); gist = { id: 'g1', public: b.public, files: { 'arnold-backup.json': b.files['arnold-backup.json'] } }; return json(gist, 201); }
+    if (r.method() === 'PATCH') { const b = JSON.parse(r.postData()); gist.files = b.files; return json(gist); }
+    if (r.method() === 'GET' && u.pathname === '/gists/g1') return json(gist);
+    return json({ message: 'nf' }, 404);
+  });
+
+  const shot = (n) => page.screenshot({ path: `${OUT}/${n}.png` });
+  const byRole = (r, name) => page.getByRole(r, { name, exact: true });
+
+  log('home loads');
+  await page.goto(APP);
+  await page.getByText('Start empty workout').waitFor();
+  await shot('01-home-empty-dark');
+
+  log('create template');
+  await page.getByRole('button', { name: '+ New' }).click();
+  await page.getByLabel('Template name').fill('Push Day');
+  await page.getByLabel('Template name').blur();
+  await page.getByRole('button', { name: /Add Exercise/ }).click();
+  await page.getByLabel('Search exercises').fill('bench press');
+  await page.getByRole('button', { name: /^Bench Press/ }).click();
+  await page.getByLabel('Search exercises').fill('');
+  await page.getByLabel('Search exercises').fill('treadmill');
+  await page.getByRole('button', { name: /^Treadmill Run/ }).click();
+  await shot('02-picker');
+  await page.getByRole('button', { name: 'Add 2 exercises' }).click();
+  await page.getByLabel('Set 1 weight in lb').fill('135');
+  await page.getByLabel('Set 1 reps').fill('8');
+  await shot('03-template');
+  await byRole('button', 'Done').click();
+  await page.getByText('Push Day').waitFor();
+
+  log('start template workout (first session)');
+  await page.getByRole('button', { name: 'Start Push Day' }).click();
+  await page.getByText('In progress').waitFor();
+  await page.getByLabel('Set 1 weight in lb').fill('135');
+  await page.getByLabel('Set 1 reps').fill('8');
+  await page.getByRole('button', { name: 'Mark set 1 done' }).first().click();
+  await page.getByRole('timer', { name: 'Rest timer' }).waitFor();
+  await page.getByRole('button', { name: 'Add 15 seconds' }).click();
+  await page.getByLabel('Set 1 minutes').fill('20');
+  await page.getByLabel('Set 1 distance in mi').fill('2');
+  await page.getByRole('button', { name: 'Mark set 1 done' }).click();
+  await shot('04-workout-live-dark');
+
+  log('finish workout');
+  await page.getByRole('button', { name: 'Finish workout' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Finish' }).click();
+  await page.getByText('Workout complete').waitFor();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await page.getByText('Last session').waitFor();
+
+  log('second session with PR, using previous values');
+  // backdate first workout so they're different days
+  await page.evaluate(async () => {
+    const req = indexedDB.open('arnold');
+    await new Promise((r) => (req.onsuccess = r));
+    const db = req.result;
+    const tx = db.transaction('workouts', 'readwrite');
+    const store = tx.objectStore('workouts');
+    const all = await new Promise((r) => { const q = store.getAll(); q.onsuccess = () => r(q.result); });
+    for (const w of all) { w.startedAt -= 3 * 86400000; w.endedAt -= 3 * 86400000; store.put(w); }
+    await new Promise((r) => (tx.oncomplete = r));
+  });
+  await page.reload();
+  await page.getByRole('button', { name: 'Start Push Day' }).click();
+  await page.getByText('In progress').waitFor();
+  const prevText = await page.getByRole('button', { name: /Use previous: 135 × 8/ }).first().textContent();
+  if (!prevText.includes('135')) throw new Error('previous column missing');
+  await page.getByLabel('Set 1 weight in lb').fill('145');
+  await page.getByRole('button', { name: 'Mark set 1 done' }).first().click(); // reps filled from previous
+  const reps = await page.getByLabel('Set 1 reps').inputValue();
+  if (reps !== '8') throw new Error('reps not filled from previous: ' + reps);
+  await page.getByRole('button', { name: 'Mark set 2 done' }).first().click();
+  await page.getByRole('button', { name: 'Finish workout' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Finish' }).click();
+  await page.getByText('New personal records').waitFor();
+  await page.waitForTimeout(400);
+  await shot('05-summary-pr');
+  await page.getByRole('button', { name: /Update “Push Day”/ }).click();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await shot('06-home-dark');
+
+  log('history');
+  await page.getByRole('button', { name: 'History' }).click();
+  await page.getByText('This month').waitFor();
+  await page.locator('.card', { hasText: 'Push Day' }).first().waitFor();
+  if (await page.getByText('No workouts yet').count()) throw new Error('history empty state shown with data');
+  await shot('07-history');
+  await page.locator('.card', { hasText: 'Push Day' }).first().click();
+  await page.getByRole('button', { name: 'Workout options' }).waitFor();
+  await page.getByLabel('Set 1 reps').first().fill('9');
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+
+  log('progress');
+  await page.getByRole('button', { name: 'Progress' }).click();
+  await page.getByText('Personal bests').waitFor();
+  await shot('08-progress');
+  await page.getByRole('button', { name: /Exercise: .*Change/ }).click();
+  await page.getByRole('button', { name: 'Treadmill Run' }).click();
+  await page.getByRole('button', { name: 'Pace' }).click();
+  await shot('09-progress-cardio');
+
+  log('timer');
+  await page.getByRole('button', { name: 'Home' }).click();
+  await page.getByRole('button', { name: 'Start empty workout' }).click();
+  await page.getByRole('button', { name: 'Interval timer' }).click();
+  await page.getByRole('button', { name: 'EMOM' }).click();
+  await page.getByRole('button', { name: 'Tabata' }).click();
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.waitForTimeout(1200);
+  await shot('10-timer');
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+
+  log('coach chat from workout (no key)');
+  await page.getByRole('button', { name: 'Ask the coach' }).click();
+  await page.getByText('Add your Anthropic API key').waitFor();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  log('discard empty workout');
+  await page.getByRole('button', { name: 'Finish workout' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Discard workout' }).click();
+  await page.getByRole('button', { name: 'Start empty workout' }).waitFor();
+
+  log('settings: key, gist, theme');
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('textbox', { name: 'Anthropic API key' }).fill('sk-ant-test');
+  await page.getByRole('textbox', { name: 'Anthropic API key' }).blur();
+  await page.getByRole('textbox', { name: 'GitHub token' }).fill('ghp_test');
+  await page.getByRole('textbox', { name: 'GitHub token' }).blur();
+  await page.getByText(/Last synced just now|GitHub|Gist/).first().waitFor({ timeout: 8000 }); await page.getByText('Last synced just now').waitFor({ timeout: 8000 });
+  if (!gist || gist.public !== false) throw new Error('gist not created private: ' + JSON.stringify(gist ? { public: gist.public } : null) + ' ' + ghCalls.join(','));
+  const uploaded = gist.files['arnold-backup.json'].content;
+  if (uploaded.includes('sk-ant-test') || uploaded.includes('ghp_test')) throw new Error('SECRET LEAKED IN GIST');
+  await shot('11-settings-dark');
+  await page.getByRole('button', { name: 'Split' }).click();
+  await page.waitForTimeout(200);
+  await shot('12-settings-light');
+  log('restore from gist');
+  await page.getByRole('button', { name: 'Restore', exact: true }).nth(1).click();
+  await page.getByRole('alertdialog').getByText(/2 workouts/).waitFor();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await shot('13-home-light');
+
+  log('coach build');
+  await page.getByRole('button', { name: 'Coach' }).click();
+  await page.getByRole('button', { name: 'Leg day focused on strength' }).click();
+  await page.getByRole('button', { name: 'Build workout' }).click();
+  await page.getByText('Dumbbell Upper').waitFor();
+  await shot('14-coach-build-light');
+  const gen = anthropicCalls[anthropicCalls.length - 1];
+  if (gen.body.model !== 'claude-opus-5-5' || !gen.headers['anthropic-dangerous-direct-browser-access']) throw new Error('bad coach request ' + JSON.stringify(gen.headers));
+  await page.getByRole('button', { name: 'Start now' }).click();
+  await page.getByText('Renegade Row').waitFor();
+  await page.getByText('Control the descent').waitFor();
+  await shot('15-workout-light');
+  await page.getByRole('button', { name: 'Ask the coach' }).click();
+  await page.getByRole('button', { name: 'The bench is taken. What can I swap in?' }).click();
+  await page.getByText('Keep going!').waitFor();
+  await shot('16-chat');
+  const chat = anthropicCalls[anthropicCalls.length - 1];
+  if (!JSON.stringify(chat.body.system).includes('Current workout in progress')) throw new Error('chat missing workout context');
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('button', { name: /Resume/ }).waitFor();
+  log('active workout guard');
+  await page.getByRole('button', { name: 'Home' }).click();
+  await page.getByRole('button', { name: 'Start empty workout' }).click();
+  await page.getByText('Renegade Row').waitFor();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('button', { name: 'Coach' }).click();
+  await page.getByRole('button', { name: 'Review' }).click();
+  await page.getByRole('button', { name: 'Review my progress' }).click();
+  await page.getByText('Keep going!').waitFor();
+  await shot('17-review');
+
+  log('offline reload (service worker)');
+  await page.reload();
+  await page.waitForTimeout(1500);
+  await ctx.setOffline(true);
+  await page.reload();
+  await page.getByRole('button', { name: 'Home' }).waitFor({ timeout: 8000 });
+  await ctx.setOffline(false);
+
+  console.log('anthropic calls:', anthropicCalls.length, 'github calls:', ghCalls.join(', '));
+  await browser.close();
+  if (errors.length) { console.log('ERRORS:\n' + errors.join('\n')); process.exit(1); }
+  console.log('E2E OK');
+})().catch(async (e) => { console.log(`FAILED at "${step}":`, e.message.split('\n').slice(0, 6).join('\n')); console.log(errors.join('\n')); process.exit(1); });
