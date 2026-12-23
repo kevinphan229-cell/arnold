@@ -207,7 +207,8 @@ function PlanPreview({ plan, onDone }: { plan: GeneratedWorkout; onDone: () => v
                   {!known && <span className="meta"> · new exercise</span>}
                 </div>
                 <div className="meta">
-                  {e.sets.length} × {describeSet(e.sets[0], settings.weightUnit, settings.distanceUnit)}
+                  {e.sets.filter((x) => !x.drop).length} × {describeSet(e.sets[0], settings.weightUnit, settings.distanceUnit)}
+                  {e.sets.some((x) => x.drop) ? ` + ${e.sets.filter((x) => x.drop).length} drop` : ''}
                   {e.note ? ` · ${e.note}` : ''}
                 </div>
               </div>

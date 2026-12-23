@@ -6,6 +6,8 @@ It works offline, keeps your data on your device, and has a free coach that work
 ## Features
 
 - **Log any training:** strength (weight × reps), bodyweight reps, cardio (time + distance) and timed holds.
+- **Drop sets:** tap **Drop set** (or a set's number) to add one. It's pre-filled about 20% lighter,
+  and the rest timer waits until the last drop is done.
 - **Templates and freestyle:** save routines and start them with one tap, or start an empty workout.
 - **In the gym:** last session's numbers next to every set, an auto-starting rest timer (sound and vibration),
   an interval timer (Tabata, EMOM, AMRAP, custom), and the screen stays awake.

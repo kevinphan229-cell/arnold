@@ -151,7 +151,7 @@ function WorkoutView({ w }: { w: Workout }) {
               mode={live ? 'live' : 'edit'}
               index={i}
               count={w.exercises.length}
-              onSetDone={live ? () => rest.start(settings.restSec) : undefined}
+              onSetDone={live ? ({ skipRest }) => (skipRest ? rest.stop() : rest.start(settings.restSec)) : undefined}
               suggestion={live ? suggestNext(ex, sessionsFor(we.exerciseId, workouts, w.id), settings) : undefined}
             />
           );

@@ -704,6 +704,27 @@ textarea.input {
   background: var(--accent);
   color: var(--on-accent);
 }
+/* Drop sets: dashed marker, tucked under the set they follow. */
+.set-row.drop {
+  margin-top: -4px;
+}
+.set-row.drop .set-num {
+  background: transparent;
+  border: 1.5px dashed var(--muted);
+  color: var(--muted);
+  font-size: 12px;
+}
+.set-row.drop.done .set-num {
+  background: var(--accent);
+  border: 1.5px solid var(--accent);
+  color: var(--on-accent);
+}
+.add-set-row {
+  gap: 8px;
+}
+.add-set-row > .btn {
+  flex: 1;
+}
 .prev {
   font-size: 13px;
   color: var(--muted);

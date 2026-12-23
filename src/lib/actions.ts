@@ -2,6 +2,7 @@ import { db } from './db';
 import { uid } from './id';
 import { scheduleSync } from './gist';
 import { toKg, toKm } from './units';
+import { dropWeight } from './sets';
 import type { GeneratedWorkout } from './coach';
 import type { Exercise, SetEntry, Settings, Template, Workout, WorkoutExercise } from './types';
 
@@ -27,6 +28,7 @@ export const newSet = (from?: Partial<SetEntry>): SetEntry => ({
   durationSec: from?.durationSec,
   distanceKm: from?.distanceKm,
   done: false,
+  ...(from?.drop ? { drop: true } : {}),
 });
 
 const defaultSetCount = (e: Exercise) => (e.kind === 'cardio' ? 1 : 3);
@@ -48,8 +50,30 @@ export const addSet = (holder: Holder, id: string, weId: string) =>
   mutate(holder, id, (exs) => {
     const we = exs.find((e) => e.id === weId);
     if (!we) return;
-    const last = we.sets[we.sets.length - 1];
-    we.sets.push(newSet(last));
+    // Copy the last regular set, not a lighter drop set.
+    const last = [...we.sets].reverse().find((s) => !s.drop) ?? we.sets[we.sets.length - 1];
+    we.sets.push(newSet({ ...last, drop: false }));
+  });
+
+/**
+ * Inserts a drop set after `afterSetId` (after any drops already chained to it),
+ * pre-filled about 20% lighter. With no id, it goes after the last set.
+ */
+export const addDropSet = (holder: Holder, id: string, weId: string, unit: Settings['weightUnit'], afterSetId?: string) =>
+  mutate(holder, id, (exs) => {
+    const we = exs.find((e) => e.id === weId);
+    if (!we || !we.sets.length) return;
+    let i = afterSetId ? we.sets.findIndex((s) => s.id === afterSetId) : we.sets.length - 1;
+    if (i < 0) return;
+    while (we.sets[i + 1]?.drop) i++;
+    const base = we.sets[i];
+    we.sets.splice(i + 1, 0, newSet({ weightKg: base.weightKg != null ? dropWeight(base.weightKg, unit) : undefined, drop: true }));
+  });
+
+export const setDrop = (holder: Holder, id: string, weId: string, setId: string, drop: boolean) =>
+  mutate(holder, id, (exs) => {
+    const s = exs.find((e) => e.id === weId)?.sets.find((x) => x.id === setId);
+    if (s) s.drop = drop || undefined;
   });
 
 export const removeSet = (holder: Holder, id: string, weId: string, setId: string) =>
@@ -161,12 +185,13 @@ export async function materialize(g: GeneratedWorkout, library: Exercise[], s: S
       id: uid(),
       exerciseId: ex.id,
       note: ge.note ?? undefined,
-      sets: (ge.sets.length ? ge.sets : [{ weight: null, reps: null, duration_sec: null, distance: null }]).map((gs) =>
+      sets: (ge.sets.length ? ge.sets : [{ weight: null, reps: null, duration_sec: null, distance: null, drop: null }]).map((gs) =>
         newSet({
           weightKg: gs.weight ? toKg(gs.weight, s.weightUnit) : undefined,
           reps: gs.reps ?? undefined,
           durationSec: gs.duration_sec ?? undefined,
           distanceKm: gs.distance ? toKm(gs.distance, s.distanceUnit) : undefined,
+          drop: !!gs.drop,
         }),
       ),
     });

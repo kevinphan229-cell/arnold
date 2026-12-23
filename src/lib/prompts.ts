@@ -24,7 +24,7 @@ export function describeWorkout(w: Workout, exercises: Map<string, Exercise>, s:
         if (st.reps) parts.push(`${st.reps} reps`);
         if (st.durationSec) parts.push(fmtClock(st.durationSec));
         if (st.distanceKm) parts.push(`${fmtDistance(st.distanceKm, s.distanceUnit)}${s.distanceUnit}`);
-        return (parts.join(' × ') || 'empty') + (st.done ? '' : ' (not done)');
+        return (st.drop ? 'drop ' : '') + (parts.join(' × ') || 'empty') + (st.done ? '' : ' (not done)');
       })
       .join('; ');
     lines.push(`  - ${ex?.name ?? 'Unknown'}: ${sets}`);
@@ -82,14 +82,14 @@ const PLAN_FORMAT = `Reply with a short intro, then the workout as ONE JSON code
       "muscles": ["Chest", "Triceps"],
       "note": "Optional cue or rest guidance, or null",
       "sets": [
-        { "weight": 135, "reps": 8, "duration_sec": null, "distance": null }
+        { "weight": 135, "reps": 8, "duration_sec": null, "distance": null, "drop": false }
       ]
     }
   ]
 }
 \`\`\`
 
-Rules: "kind" is "weight" (weight × reps), "reps" (bodyweight reps), "cardio" (duration_sec + distance) or "time" (duration_sec only). List every set separately. Use null for fields that don't apply.`;
+Rules: "kind" is "weight" (weight × reps), "reps" (bodyweight reps), "cardio" (duration_sec + distance) or "time" (duration_sec only). List every set separately. "drop": true marks a drop set: done right after the set before it with less weight and no rest (only for "weight" exercises). Use null for fields that don't apply.`;
 
 export function planPrompt(request: string, c: PromptCtx) {
   const library = [...c.exercises.values()].map((e) => e.name).join(', ');
