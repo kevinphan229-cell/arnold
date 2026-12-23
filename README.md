@@ -12,7 +12,7 @@ It works offline, keeps your data on your device, and has a free coach that work
   **Superset with next exercise**. You do them in rounds (A1, A2, rest), the next set is outlined, and the rest
   timer waits for the end of each round. An optional short pause between exercises is in Settings.
 - **Templates and freestyle:** save routines and start them with one tap, or start an empty workout.
-- **In the gym:** last session's numbers next to every set, an auto-starting rest timer (sound and vibration),
+- **In the gym:** last session's numbers next to every set, an auto-starting rest timer that floats at the bottom of every screen (sound, plus vibration on Android),
   an interval timer (Tabata, EMOM, AMRAP, custom), and the screen stays awake.
 - **Progress:** per-exercise charts (est. 1RM, top weight, volume, distance, pace), personal records, weekly streaks,
   a consistency heatmap, and an editable history calendar.

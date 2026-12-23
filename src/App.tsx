@@ -12,6 +12,7 @@ import { WorkoutScreen } from './screens/WorkoutScreen';
 import { TemplateScreen } from './screens/TemplateScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { TimerScreen } from './screens/TimerScreen';
+import { RestFloat } from './components/RestFloat';
 
 // The coach pulls in the Claude SDK; load it only when needed.
 const CoachScreen = lazy(() => import('./screens/CoachScreen').then((m) => ({ default: m.CoachScreen })));
@@ -79,6 +80,7 @@ function Shell() {
           <OverlayView o={o} />
         </div>
       ))}
+      <RestFloat />
     </div>
   );
 }
