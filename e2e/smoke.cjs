@@ -146,6 +146,12 @@ function sse(text) {
   await page.getByRole('button', { name: 'Mark set 1 drop 1 done' }).click();
   await page.getByRole('timer', { name: 'Rest timer' }).waitFor();
   await shot('04c-drop-set');
+  await page.getByRole('button', { name: 'Add a drop set under each set' }).first().click();
+  await page.getByText('3 sets + 3 drops').waitFor(); // only sets 2 and 3 were still to do
+  if ((await page.getByLabel('Set 2 drop 1 weight in lb').inputValue()) !== '110') throw new Error('set 2 drop not under set 2');
+  await page.getByLabel('Set 3 drop 1 weight in lb').waitFor();
+  if (await page.getByLabel('Set 1 drop 2 weight in lb').count()) throw new Error('drop added to a finished set');
+  await shot('04d-drops-each');
   await page.getByRole('button', { name: 'Mark set 2 done' }).first().click();
   await page.getByRole('button', { name: 'Finish workout' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Finish' }).click();

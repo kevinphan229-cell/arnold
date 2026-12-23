@@ -47,3 +47,30 @@ export function dropWeight(kg: number, unit: Settings['weightUnit']) {
   const w = Math.round((kg * 0.8) / step) * step;
   return Math.max(0, Math.min(w, kg - step));
 }
+
+/**
+ * Adds one drop set at the end of each chosen set's chain of drops. With no ids,
+ * it adds one under every regular set that isn't done yet (or under every regular
+ * set when all are done, e.g. when editing history). Returns a new array.
+ */
+export function insertDrops(
+  sets: SetEntry[],
+  unit: Settings['weightUnit'],
+  make: (from: Partial<SetEntry>) => SetEntry,
+  afterIds?: string[],
+): SetEntry[] {
+  const regular = sets.filter((_, i) => !isDrop(sets, i));
+  const open = regular.filter((s) => !s.done);
+  const targets = new Set((afterIds ?? (open.length ? open : regular).map((s) => s.id)));
+  const out: SetEntry[] = [];
+  let chainTarget = false;
+  sets.forEach((s, i) => {
+    if (!isDrop(sets, i)) chainTarget = targets.has(s.id);
+    out.push(s);
+    // End of this set's chain: the next set isn't a drop.
+    if (chainTarget && !isDrop(sets, i + 1)) {
+      out.push(make({ weightKg: s.weightKg != null ? dropWeight(s.weightKg, unit) : undefined, drop: true }));
+    }
+  });
+  return out;
+}
