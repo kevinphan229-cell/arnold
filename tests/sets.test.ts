@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dropWeight, labelText, matchPrevious, setLabels } from '../src/lib/sets';
+import { dropWeight, insertDrops, labelText, matchPrevious, setLabels } from '../src/lib/sets';
 import { suggestNext } from '../src/lib/suggest';
 import { parsePastedPlan } from '../src/lib/plan';
 import { describeWorkout } from '../src/lib/prompts';
@@ -68,5 +68,33 @@ describe('drop sets elsewhere', () => {
   it('pasted plans keep drop sets', () => {
     const p = parsePastedPlan('{"name":"X","exercises":[{"name":"Bench Press","kind":"weight","sets":[{"weight":135,"reps":8},{"weight":105,"reps":8,"drop":true}]}]}');
     expect(p.exercises[0].sets.map((s) => !!s.drop)).toEqual([false, true]);
+  });
+});
+
+describe('insertDrops', () => {
+  let k = 0;
+  const make = (f: Partial<SetEntry>): SetEntry => ({ id: `n${k++}`, done: false, ...f });
+  const open = (id: string, kg: number): SetEntry => ({ id, weightKg: kg, reps: 8, done: false });
+  const shape = (sets: SetEntry[]) => sets.map((s) => (s.drop ? `d${s.weightKg}` : s.id)).join(' ');
+
+  it('adds one drop under every regular set', () => {
+    const sets = [open('a', 100), open('b', 100), open('c', 100), open('d', 100)];
+    expect(shape(insertDrops(sets, 'kg', make))).toBe('a d80 b d80 c d80 d d80');
+  });
+  it('a second tap adds a second drop to each chain, lighter again', () => {
+    const once = insertDrops([open('a', 100), open('b', 90)], 'kg', make);
+    expect(shape(insertDrops(once, 'kg', make))).toBe('a d80 d65 b d72.5 d57.5');
+  });
+  it('skips sets already done mid-workout', () => {
+    const sets = [{ ...open('a', 100), done: true }, open('b', 100)];
+    expect(shape(insertDrops(sets, 'kg', make))).toBe('a b d80');
+  });
+  it('adds to every set when all are done (editing history)', () => {
+    const sets = [{ ...open('a', 100), done: true }, { ...open('b', 100), done: true }];
+    expect(shape(insertDrops(sets, 'kg', make))).toBe('a d80 b d80');
+  });
+  it('adds to just one set when asked', () => {
+    const sets = [open('a', 100), open('b', 100)];
+    expect(shape(insertDrops(sets, 'kg', make, ['a']))).toBe('a d80 b');
   });
 });

@@ -298,8 +298,8 @@ export function ExerciseCard({
           <Icon name="plus" size={16} /> Add set
         </button>
         {canDrop && we.sets.length > 0 && (
-          <button className="btn ghost small" onClick={() => addDropSet(holder, holderId, we.id, wu)}>
-            <Icon name="plus" size={16} /> Drop set
+          <button className="btn ghost small" aria-label="Add a drop set under each set" onClick={() => addDropSet(holder, holderId, we.id, wu)}>
+            <Icon name="plus" size={16} /> Drop sets
           </button>
         )}
       </div>

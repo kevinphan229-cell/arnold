@@ -2,7 +2,7 @@ import { db } from './db';
 import { uid } from './id';
 import { scheduleSync } from './gist';
 import { toKg, toKm } from './units';
-import { dropWeight } from './sets';
+import { insertDrops } from './sets';
 import type { GeneratedWorkout } from './coach';
 import type { Exercise, SetEntry, Settings, Template, Workout, WorkoutExercise } from './types';
 
@@ -56,18 +56,13 @@ export const addSet = (holder: Holder, id: string, weId: string) =>
   });
 
 /**
- * Inserts a drop set after `afterSetId` (after any drops already chained to it),
- * pre-filled about 20% lighter. With no id, it goes after the last set.
+ * Adds drop sets about 20% lighter: one after `afterSetId` (after any drops already
+ * chained to it), or with no id, one under each regular set still to do.
  */
 export const addDropSet = (holder: Holder, id: string, weId: string, unit: Settings['weightUnit'], afterSetId?: string) =>
   mutate(holder, id, (exs) => {
     const we = exs.find((e) => e.id === weId);
-    if (!we || !we.sets.length) return;
-    let i = afterSetId ? we.sets.findIndex((s) => s.id === afterSetId) : we.sets.length - 1;
-    if (i < 0) return;
-    while (we.sets[i + 1]?.drop) i++;
-    const base = we.sets[i];
-    we.sets.splice(i + 1, 0, newSet({ weightKg: base.weightKg != null ? dropWeight(base.weightKg, unit) : undefined, drop: true }));
+    if (we) we.sets = insertDrops(we.sets, unit, newSet, afterSetId ? [afterSetId] : undefined);
   });
 
 export const setDrop = (holder: Holder, id: string, weId: string, setId: string, drop: boolean) =>
