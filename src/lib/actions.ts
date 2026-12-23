@@ -3,6 +3,7 @@ import { uid } from './id';
 import { scheduleSync } from './gist';
 import { toKg, toKm } from './units';
 import { insertDrops } from './sets';
+import { moveBlock, normalizeGroups } from './supersets';
 import type { GeneratedWorkout } from './coach';
 import type { Exercise, SetEntry, Settings, Template, Workout, WorkoutExercise } from './types';
 
@@ -33,10 +34,11 @@ export const newSet = (from?: Partial<SetEntry>): SetEntry => ({
 
 const defaultSetCount = (e: Exercise) => (e.kind === 'cardio' ? 1 : 3);
 
-export const addExercises = (holder: Holder, id: string, exercises: Exercise[]) =>
+export const addExercises = (holder: Holder, id: string, exercises: Exercise[], asSuperset = false) =>
   mutate(holder, id, (exs) => {
+    const group = asSuperset && exercises.length > 1 ? uid() : undefined;
     for (const e of exercises) {
-      exs.push({ id: uid(), exerciseId: e.id, sets: Array.from({ length: defaultSetCount(e) }, () => newSet()) });
+      exs.push({ id: uid(), exerciseId: e.id, sets: Array.from({ length: defaultSetCount(e) }, () => newSet()), ...(group ? { group } : {}) });
     }
   });
 
@@ -78,15 +80,11 @@ export const removeSet = (holder: Holder, id: string, weId: string, setId: strin
   });
 
 export const removeExercise = (holder: Holder, id: string, weId: string) =>
-  mutate(holder, id, (exs) => exs.filter((e) => e.id !== weId));
+  mutate(holder, id, (exs) => normalizeGroups(exs.filter((e) => e.id !== weId)));
 
+/** Moves the exercise, or its whole superset, up or down past the next block. */
 export const moveExercise = (holder: Holder, id: string, weId: string, dir: -1 | 1) =>
-  mutate(holder, id, (exs) => {
-    const i = exs.findIndex((e) => e.id === weId);
-    const j = i + dir;
-    if (i < 0 || j < 0 || j >= exs.length) return;
-    [exs[i], exs[j]] = [exs[j], exs[i]];
-  });
+  mutate(holder, id, (exs) => moveBlock(exs, weId, dir));
 
 export const replaceExercise = (holder: Holder, id: string, weId: string, exerciseId: string) =>
   mutate(holder, id, (exs) => {
@@ -113,7 +111,7 @@ export async function startWorkout(opts: { template?: Template; name?: string; e
     name: opts.name ?? opts.template?.name ?? defaultName(),
     startedAt: Date.now(),
     templateId: opts.template?.id,
-    exercises: src.map((e) => ({ id: uid(), exerciseId: e.exerciseId, note: e.note, sets: e.sets.map((s) => newSet(s)) })),
+    exercises: src.map((e) => ({ id: uid(), exerciseId: e.exerciseId, note: e.note, group: e.group, sets: e.sets.map((s) => newSet(s)) })),
   };
   await db.workouts.add(w);
   return w.id;
@@ -125,7 +123,7 @@ export async function finishWorkout(id: string, dropIncomplete: boolean) {
     if (!w) return;
     let exercises = w.exercises;
     if (dropIncomplete) {
-      exercises = exercises.map((e) => ({ ...e, sets: e.sets.filter((s) => s.done) })).filter((e) => e.sets.length);
+      exercises = normalizeGroups(exercises.map((e) => ({ ...e, sets: e.sets.filter((s) => s.done) })).filter((e) => e.sets.length));
     }
     await db.workouts.update(id, { endedAt: Date.now(), exercises });
   });
@@ -142,9 +140,11 @@ export async function saveAsTemplate(w: Workout, templateId?: string) {
       id: uid(),
       exerciseId: e.exerciseId,
       note: e.note,
+      group: e.group,
       sets: (e.sets.some((s) => s.done) ? e.sets.filter((s) => s.done) : e.sets).map((s) => newSet(s)),
     }))
     .filter((e) => e.sets.length);
+  normalizeGroups(exercises);
   if (templateId) {
     await db.templates.update(templateId, { exercises, updatedAt: Date.now() });
     return templateId;
@@ -170,6 +170,12 @@ export async function createCustomExercise(e: Omit<Exercise, 'id' | 'custom'>) {
 export async function materialize(g: GeneratedWorkout, library: Exercise[], s: Settings): Promise<WorkoutExercise[]> {
   const byName = new Map(library.map((e) => [e.name.toLowerCase(), e]));
   const out: WorkoutExercise[] = [];
+  const groupIds = new Map<string, string>(); // plan's superset letter -> our tag
+  const groupFor = (letter: string) => {
+    const k = letter.toUpperCase();
+    if (!groupIds.has(k)) groupIds.set(k, uid());
+    return groupIds.get(k)!;
+  };
   for (const ge of g.exercises) {
     let ex = byName.get(ge.name.toLowerCase());
     if (!ex) {
@@ -180,6 +186,7 @@ export async function materialize(g: GeneratedWorkout, library: Exercise[], s: S
       id: uid(),
       exerciseId: ex.id,
       note: ge.note ?? undefined,
+      ...(ge.superset ? { group: groupFor(ge.superset) } : {}),
       sets: (ge.sets.length ? ge.sets : [{ weight: null, reps: null, duration_sec: null, distance: null, drop: null }]).map((gs) =>
         newSet({
           weightKg: gs.weight ? toKg(gs.weight, s.weightUnit) : undefined,
@@ -191,7 +198,7 @@ export async function materialize(g: GeneratedWorkout, library: Exercise[], s: S
       ),
     });
   }
-  return out;
+  return normalizeGroups(out);
 }
 
 /** Adds each day of a starter program as a template. */

@@ -38,6 +38,8 @@ export interface WorkoutExercise {
   exerciseId: string;
   sets: SetEntry[];
   note?: string;
+  /** Exercises next to each other with the same tag form a superset. */
+  group?: string;
 }
 
 export interface Workout {
@@ -64,6 +66,8 @@ export interface Settings {
   weightUnit: 'lb' | 'kg';
   distanceUnit: 'mi' | 'km';
   restSec: number;
+  /** Pause between exercises in a superset round; 0 means go straight on. */
+  supersetRestSec: number;
   restSound: boolean;
   anthropicKey: string;
   model: string;
@@ -80,6 +84,7 @@ export const DEFAULT_SETTINGS: Settings = {
   weightUnit: 'lb',
   distanceUnit: 'mi',
   restSec: 90,
+  supersetRestSec: 0,
   restSound: true,
   anthropicKey: '',
   model: 'claude-opus-5-5',

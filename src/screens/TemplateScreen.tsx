@@ -6,6 +6,7 @@ import { useNav } from '../lib/nav';
 import { Icon } from '../components/Icon';
 import { ExerciseCard } from '../components/ExerciseCard';
 import { ExercisePicker } from '../components/ExercisePicker';
+import { ExerciseList } from '../components/ExerciseList';
 import { addExercises, getActiveWorkout, startWorkout } from '../lib/actions';
 import { useUI } from '../components/ui';
 import { previousSets } from '../lib/stats';
@@ -74,24 +75,27 @@ export function TemplateScreen({ id }: { id: string }) {
         </div>
       </header>
       <div className="body">
-        {t.exercises.map((we, i) => {
-          const ex = map.get(we.exerciseId);
-          if (!ex) return null;
-          return (
-            <ExerciseCard
-              key={we.id}
-              holder="templates"
-              holderId={t.id}
-              we={we}
-              exercise={ex}
-              settings={settings}
-              previous={previousSets(we.exerciseId, workouts)}
-              mode="template"
-              index={i}
-              count={t.exercises.length}
-            />
-          );
-        })}
+        <ExerciseList
+          exercises={t.exercises}
+          pauseSec={settings.supersetRestSec}
+          render={(we, x) => {
+            const ex = map.get(we.exerciseId);
+            if (!ex) return null;
+            return (
+              <ExerciseCard
+                key={we.id}
+                holder="templates"
+                holderId={t.id}
+                we={we}
+                exercise={ex}
+                settings={settings}
+                previous={previousSets(we.exerciseId, workouts)}
+                mode="template"
+                {...x}
+              />
+            );
+          }}
+        />
         {!t.exercises.length && (
           <div className="card empty">
             <h3>Build your routine</h3>
@@ -107,9 +111,9 @@ export function TemplateScreen({ id }: { id: string }) {
       {picking && (
         <ExercisePicker
           onClose={() => setPicking(false)}
-          onPick={(exs) => {
+          onPick={(exs, opts) => {
             setPicking(false);
-            void addExercises('templates', t.id, exs);
+            void addExercises('templates', t.id, exs, opts?.superset);
           }}
         />
       )}

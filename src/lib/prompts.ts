@@ -1,6 +1,7 @@
 import { fmtClock, fmtDistance, fmtWeight } from './units';
 import { computePRs, isFinished, workoutVolumeKg, PR_LABEL } from './stats';
 import type { Exercise, Settings, Workout } from './types';
+import { supersetLabels } from './supersets';
 
 // Prompt text and training context, shared by the in-app (API) coach and the free
 // copy-to-Claude flow. No SDK imports here so the free flow stays lightweight.
@@ -15,6 +16,7 @@ You are not a doctor; for pain or injury, suggest seeing a professional.`;
 export function describeWorkout(w: Workout, exercises: Map<string, Exercise>, s: Settings) {
   const date = new Date(w.startedAt).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
   const lines = [`${date} — ${w.name}${w.endedAt ? '' : ' (in progress)'}`];
+  const ss = supersetLabels(w.exercises);
   for (const we of w.exercises) {
     const ex = exercises.get(we.exerciseId);
     const sets = we.sets
@@ -27,7 +29,8 @@ export function describeWorkout(w: Workout, exercises: Map<string, Exercise>, s:
         return (st.drop ? 'drop ' : '') + (parts.join(' × ') || 'empty') + (st.done ? '' : ' (not done)');
       })
       .join('; ');
-    lines.push(`  - ${ex?.name ?? 'Unknown'}: ${sets}`);
+    const tag = ss.get(we.id);
+    lines.push(`  - ${tag ? `[superset ${tag}] ` : ''}${ex?.name ?? 'Unknown'}: ${sets}`);
   }
   return lines.join('\n');
 }
@@ -81,6 +84,7 @@ const PLAN_FORMAT = `Reply with a short intro, then the workout as ONE JSON code
       "kind": "weight",
       "muscles": ["Chest", "Triceps"],
       "note": "Optional cue or rest guidance, or null",
+      "superset": null,
       "sets": [
         { "weight": 135, "reps": 8, "duration_sec": null, "distance": null, "drop": false }
       ]
@@ -89,7 +93,7 @@ const PLAN_FORMAT = `Reply with a short intro, then the workout as ONE JSON code
 }
 \`\`\`
 
-Rules: "kind" is "weight" (weight × reps), "reps" (bodyweight reps), "cardio" (duration_sec + distance) or "time" (duration_sec only). List every set separately. "drop": true marks a drop set: done right after the set before it with less weight and no rest (only for "weight" exercises). Use null for fields that don't apply.`;
+Rules: "kind" is "weight" (weight × reps), "reps" (bodyweight reps), "cardio" (duration_sec + distance) or "time" (duration_sec only). List every set separately. "drop": true marks a drop set: done right after the set before it with less weight and no rest (only for "weight" exercises). To pair exercises as a superset, list them next to each other with the same "superset" letter ("A", then "B" for the next one); otherwise "superset" is null. Use null for fields that don't apply.`;
 
 export function planPrompt(request: string, c: PromptCtx) {
   const library = [...c.exercises.values()].map((e) => e.name).join(', ');

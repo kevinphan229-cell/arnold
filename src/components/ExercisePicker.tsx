@@ -13,7 +13,8 @@ export function ExercisePicker({
   multi = true,
   title = 'Add exercises',
 }: {
-  onPick: (exs: Exercise[]) => void;
+  /** `superset` is true when the user tapped "Add as superset". */
+  onPick: (exs: Exercise[], opts?: { superset: boolean }) => void;
   onClose: () => void;
   multi?: boolean;
   title?: string;
@@ -37,7 +38,8 @@ export function ExercisePicker({
     if (!multi) return onPick([e]);
     setPicked((p) => (p.includes(e.id) ? p.filter((x) => x !== e.id) : [...p, e.id]));
   };
-  const commit = () => onPick(picked.map((id) => list.find((e) => e.id === id)!).filter(Boolean));
+  const commit = (superset = false) =>
+    onPick(picked.map((id) => list.find((e) => e.id === id)!).filter(Boolean), { superset });
 
   if (creating)
     return (
@@ -54,9 +56,16 @@ export function ExercisePicker({
       onClose={onClose}
       footer={
         multi && (
-          <button className="btn primary block" disabled={!picked.length} onClick={commit}>
-            {picked.length ? `Add ${picked.length} exercise${picked.length > 1 ? 's' : ''}` : 'Select exercises'}
-          </button>
+          <div className="row" style={{ gap: 8 }}>
+            {picked.length > 1 && (
+              <button className="btn" style={{ flex: 1 }} onClick={() => commit(true)}>
+                Add as superset
+              </button>
+            )}
+            <button className="btn primary" style={{ flex: 1 }} disabled={!picked.length} onClick={() => commit()}>
+              {picked.length ? `Add ${picked.length} exercise${picked.length > 1 ? 's' : ''}` : 'Select exercises'}
+            </button>
+          </div>
         )
       }
     >

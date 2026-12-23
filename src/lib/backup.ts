@@ -4,7 +4,7 @@ import type { Exercise, Settings, Template, Workout } from './types';
 export const BACKUP_FILE = 'arnold-backup.json';
 
 /** Settings that are safe and useful to carry in a backup (no secrets). */
-const PORTABLE_SETTINGS = ['theme', 'weightUnit', 'distanceUnit', 'restSec', 'restSound', 'model', 'backupReminderDays'] as const;
+const PORTABLE_SETTINGS = ['theme', 'weightUnit', 'distanceUnit', 'restSec', 'supersetRestSec', 'restSound', 'model', 'backupReminderDays'] as const;
 
 export interface Backup {
   app: 'arnold';

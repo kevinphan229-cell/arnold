@@ -11,8 +11,8 @@ const log = (s) => { step = s; console.log('•', s); };
 const PLAN = {
   name: 'Dumbbell Upper', summary: 'Upper body push/pull with dumbbells.',
   exercises: [
-    { name: 'Dumbbell Bench Press', kind: 'weight', muscles: ['Chest'], sets: [{ weight: 50, reps: 10, duration_sec: null, distance: null, drop: null }, { weight: 50, reps: 10, duration_sec: null, distance: null, drop: null }], note: 'Control the descent' },
-    { name: 'Renegade Row', kind: 'weight', muscles: ['Back'], sets: [{ weight: 30, reps: 8, duration_sec: null, distance: null, drop: null }], note: null },
+    { name: 'Dumbbell Bench Press', kind: 'weight', muscles: ['Chest'], sets: [{ weight: 50, reps: 10, duration_sec: null, distance: null, drop: null }, { weight: 50, reps: 10, duration_sec: null, distance: null, drop: null }], note: 'Control the descent', superset: 'A' },
+    { name: 'Renegade Row', kind: 'weight', muscles: ['Back'], sets: [{ weight: 30, reps: 8, duration_sec: null, distance: null, drop: null }], note: null, superset: 'A' },
   ],
 };
 function sse(text) {
@@ -208,6 +208,47 @@ function sse(text) {
   await page.getByRole('alertdialog').getByRole('button', { name: 'Discard workout' }).click();
   await page.getByRole('button', { name: 'Start empty workout' }).waitFor();
 
+  log('superset');
+  await page.getByRole('button', { name: 'Start empty workout' }).click();
+  await page.getByText('In progress').waitFor();
+  await page.getByRole('button', { name: /Add Exercise/ }).click();
+  await page.getByLabel('Search exercises').fill('dumbbell curl');
+  await page.getByRole('button', { name: /^Dumbbell Curl/ }).click();
+  await page.getByLabel('Search exercises').fill('triceps pushdown');
+  await page.getByRole('button', { name: /^Triceps Pushdown/ }).click();
+  await page.getByRole('button', { name: 'Add as superset' }).click();
+  const ss = page.getByRole('group', { name: 'Superset A' });
+  await ss.waitFor();
+  const curl = page.locator('section[aria-label="Dumbbell Curl"]');
+  const push = page.locator('section[aria-label="Triceps Pushdown"]');
+  await curl.getByText('A1').waitFor();
+  await push.getByText('A2').waitFor();
+  const outlined = async (card) => card.locator('[aria-current="step"]').count();
+  if ((await outlined(curl)) !== 1 || (await outlined(push)) !== 0) throw new Error('A1 set 1 should be up next');
+  await curl.getByLabel('Set 1 weight in lb').fill('30');
+  await curl.getByLabel('Set 1 reps').fill('12');
+  await curl.getByRole('button', { name: 'Mark set 1 done' }).click();
+  await page.waitForTimeout(300);
+  if (await page.getByRole('timer', { name: 'Rest timer' }).count()) throw new Error('rest timer started mid-superset');
+  if ((await outlined(push)) !== 1 || (await outlined(curl)) !== 0) throw new Error('A2 set 1 should be up next');
+  await shot('19-superset-mid');
+  await push.getByLabel('Set 1 weight in lb').fill('50');
+  await push.getByLabel('Set 1 reps').fill('12');
+  await push.getByRole('button', { name: 'Mark set 1 done' }).click();
+  await page.getByRole('timer', { name: 'Rest timer' }).waitFor();
+  if ((await outlined(curl)) !== 1) throw new Error('A1 set 2 should be up next after the round');
+  await shot('19-superset-round');
+  await page.getByRole('button', { name: 'Triceps Pushdown options' }).click();
+  await page.getByRole('button', { name: 'Remove from superset' }).click();
+  await ss.waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: 'Dumbbell Curl options' }).click();
+  await page.getByRole('button', { name: 'Superset with next exercise' }).click();
+  await ss.waitFor();
+  await page.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('button', { name: 'Discard workout' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Discard' }).click();
+  await page.getByRole('button', { name: 'Start empty workout' }).waitFor();
+
   log('starter programs');
   await page.getByRole('button', { name: 'Browse starter programs' }).click();
   await page.getByRole('button', { name: /Push \/ Pull \/ Legs/ }).click();
@@ -261,8 +302,10 @@ function sse(text) {
   await shot('14-coach-build-light');
   const gen = anthropicCalls[anthropicCalls.length - 1];
   if (gen.body.model !== 'claude-opus-5-5' || !gen.headers['anthropic-dangerous-direct-browser-access']) throw new Error('bad coach request ' + JSON.stringify(gen.headers));
+  await page.getByText('Superset A ·').first().waitFor(); // preview shows the pairing
   await page.getByRole('button', { name: 'Start now' }).click();
   await page.getByText('Renegade Row').waitFor();
+  await page.getByRole('group', { name: 'Superset A' }).waitFor(); // imported as a superset
   await page.getByText('Control the descent').waitFor();
   await shot('15-workout-light');
   await page.getByRole('button', { name: 'Ask the coach' }).click();
