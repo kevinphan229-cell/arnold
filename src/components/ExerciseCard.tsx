@@ -20,6 +20,7 @@ import { unlockAudio } from '../lib/alerts';
 import { KIND_LABEL, type Exercise, type SetEntry, type Settings, type WorkoutExercise } from '../lib/types';
 import type { Suggestion } from '../lib/suggest';
 import { dropWeight, isDrop, labelText, matchPrevious, setLabels } from '../lib/sets';
+import { linkWithNext, unlink } from '../lib/supersets';
 
 type Mode = 'live' | 'edit' | 'template';
 
@@ -55,10 +56,13 @@ export function ExerciseCard({
   settings,
   previous,
   mode,
-  index,
-  count,
+  canMoveUp,
+  canMoveDown,
   onSetDone,
   suggestion,
+  ssLabel,
+  canLinkNext,
+  upNextSetId,
 }: {
   holder: Holder;
   holderId: string;
@@ -67,11 +71,17 @@ export function ExerciseCard({
   settings: Settings;
   previous: SetEntry[];
   mode: Mode;
-  index: number;
-  count: number;
-  /** Called after a set is checked off; `skipRest` when a drop set comes next. */
-  onSetDone?: (opts: { skipRest: boolean }) => void;
+  canMoveUp: boolean;
+  canMoveDown: boolean;
+  /** Called after a set is checked off. */
+  onSetDone?: (setId: string) => void;
   suggestion?: Suggestion;
+  /** "A1", "A2", ... when this exercise is in a superset. */
+  ssLabel?: string;
+  /** Whether "Superset with next exercise" makes sense here. */
+  canLinkNext?: boolean;
+  /** The set to outline as up next in a superset. */
+  upNextSetId?: string;
 }) {
   const { confirm } = useUI();
   const [menu, setMenu] = useState(false);
@@ -102,8 +112,7 @@ export function ExerciseCard({
       if (s.distanceKm == null && p.distanceKm != null) patch.distanceKm = p.distanceKm;
     }
     await up(s, patch);
-    const next = we.sets[i + 1];
-    onSetDone?.({ skipRest: !!next && isDrop(we.sets, i + 1) && !next.done });
+    onSetDone?.(s.id);
   };
 
   const copyPrev = (s: SetEntry, p?: SetEntry) =>
@@ -155,7 +164,10 @@ export function ExerciseCard({
           <Icon name={kindIcon(k)} size={24} />
         </div>
         <div className="grow">
-          <h2 className="name ellipsis">{exercise.name}</h2>
+          <h2 className="name ellipsis">
+            {ssLabel && <span className="ss-label">{ssLabel}</span>}
+            {exercise.name}
+          </h2>
           <div className="meta">
             <span className={`tag ${k === 'cardio' ? 'cardio' : ''}`}>{KIND_LABEL[k]}</span> · {regular} set
             {regular === 1 ? '' : 's'}
@@ -225,8 +237,13 @@ export function ExerciseCard({
         const p = prevExact[i];
         const drop = isDrop(we.sets, i);
         const n = labelText(labels[i]).slice(4); // "2" or "2 drop 1", used in labels below
+        const next = s.id === upNextSetId && mode === 'live';
         return (
-          <div key={s.id} className={`set-grid set-row k-${k} ${drop ? 'drop' : ''} ${s.done && mode !== 'template' ? 'done' : ''}`}>
+          <div
+            key={s.id}
+            className={`set-grid set-row k-${k} ${drop ? 'drop' : ''} ${s.done && mode !== 'template' ? 'done' : ''} ${next ? 'upnext' : ''}`}
+            aria-current={next ? 'step' : undefined}
+          >
             <button className="set-num" aria-label={`Set ${n} options`} onClick={() => setOpenSet(i)}>
               {drop ? 'D' : labels[i].n}
             </button>
@@ -356,9 +373,34 @@ export function ExerciseCard({
           <div className="list">
             <MenuItem icon="edit" label={we.note ? 'Edit note' : 'Add note'} onClick={() => (setMenu(false), setEditingNote(true))} />
             <MenuItem icon="copy" label="Replace exercise" onClick={() => (setMenu(false), setReplacing(true))} />
-            {index > 0 && <MenuItem icon="back" label="Move up" onClick={() => (setMenu(false), moveExercise(holder, holderId, we.id, -1))} />}
-            {index < count - 1 && (
-              <MenuItem icon="back" label="Move down" flip onClick={() => (setMenu(false), moveExercise(holder, holderId, we.id, 1))} />
+            {canLinkNext && (
+              <MenuItem
+                icon="link"
+                label="Superset with next exercise"
+                onClick={() => (setMenu(false), mutate(holder, holderId, (exs) => linkWithNext(exs, we.id)))}
+              />
+            )}
+            {ssLabel && (
+              <MenuItem
+                icon="unlink"
+                label="Remove from superset"
+                onClick={() => (setMenu(false), mutate(holder, holderId, (exs) => unlink(exs, we.id)))}
+              />
+            )}
+            {canMoveUp && (
+              <MenuItem
+                icon="back"
+                label={ssLabel ? 'Move superset up' : 'Move up'}
+                onClick={() => (setMenu(false), moveExercise(holder, holderId, we.id, -1))}
+              />
+            )}
+            {canMoveDown && (
+              <MenuItem
+                icon="back"
+                label={ssLabel ? 'Move superset down' : 'Move down'}
+                flip
+                onClick={() => (setMenu(false), moveExercise(holder, holderId, we.id, 1))}
+              />
             )}
             <MenuItem
               icon="trash"

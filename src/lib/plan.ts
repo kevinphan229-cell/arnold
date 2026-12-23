@@ -21,6 +21,10 @@ export const GeneratedWorkout = z.object({
       muscles: z.array(z.string()),
       sets: z.array(GeneratedSet),
       note: z.string().nullable().describe('Optional cue, tempo or rest guidance'),
+      superset: z
+        .string()
+        .nullable()
+        .describe('Same letter (e.g. "A") on exercises listed next to each other to do them as a superset; null otherwise'),
     }),
   ),
 });
@@ -57,6 +61,7 @@ const LooseWorkout = z.object({
         muscles: z.array(z.string()).catch([]),
         sets: z.array(LooseSet).catch([]),
         note: z.string().nullable().catch(null).default(null),
+        superset: z.preprocess((v) => (typeof v === 'string' && v.trim() ? v.trim() : null), z.string().nullable()).catch(null),
       }),
     )
     .min(1),

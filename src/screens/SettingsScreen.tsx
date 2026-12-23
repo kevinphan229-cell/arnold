@@ -173,6 +173,16 @@ export function SettingsScreen() {
             <span className="meta">Starts when you check off a set.</span>
           </div>
           <div className="field">
+            <span className="label">Rest between superset exercises</span>
+            <Seg
+              label="Rest between superset exercises"
+              value={String(s.supersetRestSec)}
+              onChange={(v) => set({ supersetRestSec: Number(v) })}
+              options={[0, 10, 15, 20, 30].map((n) => ({ value: String(n), label: n ? `${n}s` : 'None' }))}
+            />
+            <span className="meta">A short pause when you switch exercises mid-round. Full rest comes after each round.</span>
+          </div>
+          <div className="field">
             <span className="label">Timer sound</span>
             <Seg label="Timer sound" value={s.restSound ? 'on' : 'off'} onChange={(v) => set({ restSound: v === 'on' })} options={[{ value: 'on', label: 'Sound + vibrate' }, { value: 'off', label: 'Vibrate only' }]} />
           </div>

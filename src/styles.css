@@ -704,6 +704,66 @@ textarea.input {
   background: var(--accent);
   color: var(--on-accent);
 }
+/* Supersets: a side bar joins the cards; the next set in the round is outlined. */
+.superset {
+  position: relative;
+  padding-left: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.superset::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 4px;
+  bottom: 4px;
+  width: 4px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.ss-head {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+  padding-left: 2px;
+}
+.ss-head span {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 500;
+  color: var(--muted);
+}
+.ss-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 12px;
+  font-weight: 700;
+  vertical-align: 2px;
+  margin-right: 6px;
+}
+.set-row.upnext {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.set-row.upnext .check {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.set-row.upnext .set-num {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--accent);
+  color: var(--accent);
+}
+
 /* Drop sets: dashed marker, tucked under the set they follow. */
 .set-row.drop {
   margin-top: -4px;

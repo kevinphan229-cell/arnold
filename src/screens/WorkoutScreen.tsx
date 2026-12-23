@@ -9,6 +9,8 @@ import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
 import { ExerciseCard, MenuItem } from '../components/ExerciseCard';
 import { ExercisePicker } from '../components/ExercisePicker';
+import { ExerciseList } from '../components/ExerciseList';
+import { afterSet } from '../lib/supersets';
 import { addExercises, deleteWorkout, discardWorkout, finishWorkout, saveAsTemplate } from '../lib/actions';
 import { computePRs, doneSets, previousSets, workoutDurationSec, workoutVolumeKg, PR_LABEL } from '../lib/stats';
 import { fmtClock, fmtDistance, fmtDuration, fmtNumber, fmtWeight, kgTo } from '../lib/units';
@@ -52,6 +54,14 @@ function WorkoutView({ w }: { w: Workout }) {
     void keepAwake(true);
     return () => void keepAwake(false);
   }, [live]);
+
+  /** Drop set or superset partner next: keep going (or a short pause). Otherwise, rest. */
+  const afterSetDone = (weId: string, setId: string) => {
+    const next = afterSet(w.exercises, weId, setId);
+    if (next === 'rest') rest.start(settings.restSec);
+    else if (next === 'superset' && settings.supersetRestSec > 0) rest.start(settings.supersetRestSec);
+    else rest.stop();
+  };
 
   const sets = w.exercises.flatMap((e) => e.sets);
   const done = sets.filter((s) => s.done).length;
@@ -136,26 +146,29 @@ function WorkoutView({ w }: { w: Workout }) {
           </div>
         )}
 
-        {w.exercises.map((we, i) => {
-          const ex = map.get(we.exerciseId);
-          if (!ex) return null;
-          return (
-            <ExerciseCard
-              key={we.id}
-              holder="workouts"
-              holderId={w.id}
-              we={we}
-              exercise={ex}
-              settings={settings}
-              previous={previousSets(we.exerciseId, workouts, w.id)}
-              mode={live ? 'live' : 'edit'}
-              index={i}
-              count={w.exercises.length}
-              onSetDone={live ? ({ skipRest }) => (skipRest ? rest.stop() : rest.start(settings.restSec)) : undefined}
-              suggestion={live ? suggestNext(ex, sessionsFor(we.exerciseId, workouts, w.id), settings) : undefined}
-            />
-          );
-        })}
+        <ExerciseList
+          exercises={w.exercises}
+          pauseSec={settings.supersetRestSec}
+          render={(we, x) => {
+            const ex = map.get(we.exerciseId);
+            if (!ex) return null;
+            return (
+              <ExerciseCard
+                key={we.id}
+                holder="workouts"
+                holderId={w.id}
+                we={we}
+                exercise={ex}
+                settings={settings}
+                previous={previousSets(we.exerciseId, workouts, w.id)}
+                mode={live ? 'live' : 'edit'}
+                {...x}
+                onSetDone={live ? (setId) => afterSetDone(we.id, setId) : undefined}
+                suggestion={live ? suggestNext(ex, sessionsFor(we.exerciseId, workouts, w.id), settings) : undefined}
+              />
+            );
+          }}
+        />
 
         {!w.exercises.length && (
           <div className="card empty">
@@ -177,9 +190,9 @@ function WorkoutView({ w }: { w: Workout }) {
       {picking && (
         <ExercisePicker
           onClose={() => setPicking(false)}
-          onPick={(exs) => {
+          onPick={(exs, opts) => {
             setPicking(false);
-            void addExercises('workouts', w.id, exs);
+            void addExercises('workouts', w.id, exs, opts?.superset);
           }}
         />
       )}

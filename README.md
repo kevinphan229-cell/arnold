@@ -8,6 +8,9 @@ It works offline, keeps your data on your device, and has a free coach that work
 - **Log any training:** strength (weight × reps), bodyweight reps, cardio (time + distance) and timed holds.
 - **Drop sets:** **+ Drop sets** adds one under each set still to do; tap a set's number to add one to just
   that set. Drops are pre-filled about 20% lighter, and the rest timer waits until the last drop is done.
+- **Supersets:** select two or more exercises and tap **Add as superset**, or use an exercise's ⋯ menu →
+  **Superset with next exercise**. You do them in rounds (A1, A2, rest), the next set is outlined, and the rest
+  timer waits for the end of each round. An optional short pause between exercises is in Settings.
 - **Templates and freestyle:** save routines and start them with one tap, or start an empty workout.
 - **In the gym:** last session's numbers next to every set, an auto-starting rest timer (sound and vibration),
   an interval timer (Tabata, EMOM, AMRAP, custom), and the screen stays awake.
