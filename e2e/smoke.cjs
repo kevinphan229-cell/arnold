@@ -29,6 +29,7 @@ function sse(text) {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'dark', hasTouch: true, permissions: ['clipboard-read', 'clipboard-write'] });
   const page = await ctx.newPage();
+  globalThis.__page = page;
   page.on('pageerror', (e) => errors.push(`[${step}] pageerror: ${e.message}`));
   page.on('console', (m) => m.type() === 'error' && errors.push(`[${step}] console: ${m.text()}`));
 
@@ -89,6 +90,42 @@ function sse(text) {
   await page.getByRole('button', { name: 'Mark set 1 done' }).first().click();
   await page.getByRole('timer', { name: 'Rest timer' }).waitFor();
   await page.getByRole('button', { name: 'Add 15 seconds' }).click();
+
+  log('floating rest timer');
+  const timer = page.getByRole('timer', { name: 'Rest timer' });
+  const vh = page.viewportSize().height;
+  const inView = async (what) => {
+    const b = await timer.boundingBox();
+    if (!b || b.y < 0 || b.y + b.height > vh) throw new Error(`rest timer off screen (${what})`);
+    return b;
+  };
+  const above = async (t, loc, what) => {
+    const o = await loc.boundingBox();
+    if (t.y + t.height > o.y + 1) throw new Error(`rest timer covers ${what}`);
+  };
+  await page.evaluate(() => document.querySelector('.overlay:not([hidden])').scrollTo(0, 1e5));
+  await page.waitForTimeout(250);
+  await above(await inView('scrolled workout'), page.getByRole('button', { name: /Add Exercise/ }), 'Add Exercise');
+  await shot('04a-rest-float');
+  await page.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('button', { name: 'Discard workout' }).waitFor();
+  if (await timer.isVisible()) throw new Error('rest timer shows on top of an open menu');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Discard workout' }).waitFor({ state: 'detached' }).catch(async () => {
+    await page.locator('.sheet-scrim').click({ position: { x: 10, y: 10 } });
+  });
+  await timer.waitFor();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('button', { name: /Resume/ }).waitFor();
+  const onHome = await inView('home tab');
+  await above(onHome, page.getByRole('button', { name: /Resume/ }), 'the Resume bar');
+  await page.getByRole('button', { name: 'History' }).click();
+  await inView('history tab');
+  await page.waitForTimeout(400); // let the fade-in finish for the screenshot
+  await shot('04a-rest-float-tab');
+  await page.getByRole('button', { name: 'Home' }).click();
+  await page.getByRole('button', { name: /Resume/ }).click();
+  await page.getByText('In progress').waitFor();
   await page.getByLabel('Set 1 minutes').fill('20');
   await page.getByLabel('Set 1 distance in mi').fill('2');
   await page.getByRole('button', { name: 'Mark set 1 done' }).click();
@@ -340,4 +377,4 @@ function sse(text) {
   await browser.close();
   if (errors.length) { console.log('ERRORS:\n' + errors.join('\n')); process.exit(1); }
   console.log('E2E OK');
-})().catch(async (e) => { console.log(`FAILED at "${step}":`, e.message.split('\n').slice(0, 6).join('\n')); console.log(errors.join('\n')); process.exit(1); });
+})().catch(async (e) => { console.log(`FAILED at "${step}":`, e.message.split("\n").slice(0, 6).join("\n")); console.log(errors.join("\n")); try { if (process.env.SHOTS) await globalThis.__page?.screenshot({ path: `${process.env.SHOTS}/FAIL.png` }); } catch {} process.exit(1); });

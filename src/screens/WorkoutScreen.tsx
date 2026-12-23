@@ -134,7 +134,6 @@ function WorkoutView({ w }: { w: Workout }) {
       </header>
 
       <div className="body">
-        {live && <RestCard />}
         {live && (
           <div className="row" style={{ gap: 8 }}>
             <button className="btn small" style={{ flex: 1 }} onClick={() => open({ t: 'timer' })}>
@@ -245,40 +244,6 @@ function WorkoutView({ w }: { w: Workout }) {
       )}
 
       {summary && <SummarySheet w={w} onClose={() => (setSummary(false), close())} />}
-    </div>
-  );
-}
-
-function RestCard() {
-  const { rest, add, stop } = useRest();
-  const now = useTick(250, !!rest);
-  if (!rest) return null;
-  const left = Math.max(0, (rest.endsAt - now) / 1000);
-  return (
-    <div className="rest-card" role="timer" aria-label="Rest timer">
-      <div className="row">
-        <div className="icon-btn" style={{ width: 40, height: 40, color: 'var(--accent)' }} aria-hidden="true">
-          <Icon name="clock" />
-        </div>
-        <div className="grow">
-          <div className="label">Rest</div>
-          <div className="num" style={{ fontSize: 22, fontWeight: 700 }}>
-            {fmtClock(Math.ceil(left))}
-          </div>
-        </div>
-        <button className="pill" onClick={() => add(-15)} aria-label="Subtract 15 seconds">
-          −15
-        </button>
-        <button className="pill" onClick={() => add(15)} aria-label="Add 15 seconds">
-          +15
-        </button>
-        <button className="pill" onClick={stop}>
-          Skip
-        </button>
-      </div>
-      <div className="bar">
-        <div style={{ width: `${(left / rest.total) * 100}%` }} />
-      </div>
     </div>
   );
 }
