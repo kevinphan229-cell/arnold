@@ -4,7 +4,9 @@ import { NumField, useUI } from './ui';
 import { Sheet } from './Sheet';
 import { ExercisePicker } from './ExercisePicker';
 import {
+  addDropSet,
   addSet,
+  setDrop,
   moveExercise,
   mutate,
   removeExercise,
@@ -17,6 +19,7 @@ import { fmtClock, fmtDistance, fmtWeight, toKg, toKm } from '../lib/units';
 import { unlockAudio } from '../lib/alerts';
 import { KIND_LABEL, type Exercise, type SetEntry, type Settings, type WorkoutExercise } from '../lib/types';
 import type { Suggestion } from '../lib/suggest';
+import { dropWeight, isDrop, labelText, matchPrevious, setLabels } from '../lib/sets';
 
 type Mode = 'live' | 'edit' | 'template';
 
@@ -66,14 +69,22 @@ export function ExerciseCard({
   mode: Mode;
   index: number;
   count: number;
-  onSetDone?: () => void;
+  /** Called after a set is checked off; `skipRest` when a drop set comes next. */
+  onSetDone?: (opts: { skipRest: boolean }) => void;
   suggestion?: Suggestion;
 }) {
   const { confirm } = useUI();
   const [menu, setMenu] = useState(false);
   const [replacing, setReplacing] = useState(false);
   const [editingNote, setEditingNote] = useState(false);
+  const [openSet, setOpenSet] = useState<number | null>(null);
   const k = exercise.kind;
+  const labels = setLabels(we.sets);
+  const prevExact = matchPrevious(previous, we.sets);
+  const prevFill = matchPrevious(previous, we.sets, true);
+  const canDrop = k === 'weight';
+  const drops = labels.filter((l) => l.d).length;
+  const regular = we.sets.length - drops;
   const wu = settings.weightUnit;
   const du = settings.distanceUnit;
   const up = (s: SetEntry, patch: Partial<SetEntry>) => updateSet(holder, holderId, we.id, s.id, patch);
@@ -82,7 +93,7 @@ export function ExerciseCard({
     unlockAudio();
     if (s.done) return up(s, { done: false });
     // Fill blanks from last time, like a placeholder you accept by checking.
-    const p = previous[i] ?? previous[previous.length - 1];
+    const p = prevFill[i];
     const patch: Partial<SetEntry> = { done: true };
     if (p) {
       if (s.weightKg == null && p.weightKg != null && (k === 'weight' || k === 'reps')) patch.weightKg = p.weightKg;
@@ -91,29 +102,42 @@ export function ExerciseCard({
       if (s.distanceKm == null && p.distanceKm != null) patch.distanceKm = p.distanceKm;
     }
     await up(s, patch);
-    onSetDone?.();
+    const next = we.sets[i + 1];
+    onSetDone?.({ skipRest: !!next && isDrop(we.sets, i + 1) && !next.done });
   };
 
   const copyPrev = (s: SetEntry, p?: SetEntry) =>
     p && up(s, { weightKg: p.weightKg, reps: p.reps, durationSec: p.durationSec, distanceKm: p.distanceKm });
 
   const delSet = async (s: SetEntry, i: number) => {
-    if (mode === 'template' || (await confirm({ title: `Remove set ${i + 1}?`, confirm: 'Remove', danger: true })))
+    const name = isDrop(we.sets, i) ? 'this drop set' : `set ${labels[i].n}`;
+    if (mode === 'template' || (await confirm({ title: `Remove ${name}?`, confirm: 'Remove', danger: true })))
       await removeSet(holder, holderId, we.id, s.id);
   };
 
   const applySuggestion = async () => {
     if (!suggestion) return;
-    const todo = we.sets.filter((x) => !x.done);
+    const todo = we.sets.filter((x, i) => !x.done && !isDrop(we.sets, i));
     await mutate(holder, holderId, (exs) => {
       const x = exs.find((e) => e.id === we.id);
       if (!x) return;
       // Cardio targets are totals: put them on the first open set only.
       const targets = k === 'cardio' ? todo.slice(0, 1) : todo;
-      for (const set of x.sets) if (targets.some((t) => t.id === set.id)) Object.assign(set, suggestion.apply);
+      let chain: number | undefined; // weight of the set a drop follows
+      x.sets.forEach((set, i) => {
+        if (isDrop(x.sets, i)) {
+          // Keep drops about 20% under the new weight of the set before them.
+          if (!set.done && chain != null && suggestion.apply.weightKg != null) set.weightKg = dropWeight(chain, settings.weightUnit);
+          chain = set.weightKg;
+          return;
+        }
+        if (targets.some((t) => t.id === set.id)) Object.assign(set, suggestion.apply);
+        chain = set.weightKg;
+      });
     });
   };
-  const canApply = !!suggestion && Object.keys(suggestion.apply).length > 0 && we.sets.some((x) => !x.done);
+  const canApply =
+    !!suggestion && Object.keys(suggestion.apply).length > 0 && we.sets.some((x, i) => !x.done && !isDrop(we.sets, i));
 
   const cols =
     k === 'weight'
@@ -133,8 +157,9 @@ export function ExerciseCard({
         <div className="grow">
           <h2 className="name ellipsis">{exercise.name}</h2>
           <div className="meta">
-            <span className={`tag ${k === 'cardio' ? 'cardio' : ''}`}>{KIND_LABEL[k]}</span> · {we.sets.length} set
-            {we.sets.length === 1 ? '' : 's'}
+            <span className={`tag ${k === 'cardio' ? 'cardio' : ''}`}>{KIND_LABEL[k]}</span> · {regular} set
+            {regular === 1 ? '' : 's'}
+            {drops ? ` + ${drops} drop${drops === 1 ? '' : 's'}` : ''}
           </div>
         </div>
         <button className="icon-btn" aria-label={`${exercise.name} options`} onClick={() => setMenu(true)}>
@@ -197,12 +222,13 @@ export function ExerciseCard({
       </div>
 
       {we.sets.map((s, i) => {
-        const p = previous[i];
-        const n = i + 1;
+        const p = prevExact[i];
+        const drop = isDrop(we.sets, i);
+        const n = labelText(labels[i]).slice(4); // "2" or "2 drop 1", used in labels below
         return (
-          <div key={s.id} className={`set-grid set-row k-${k} ${s.done && mode !== 'template' ? 'done' : ''}`}>
-            <button className="set-num" aria-label={`Remove set ${n}`} onClick={() => delSet(s, i)}>
-              {n}
+          <div key={s.id} className={`set-grid set-row k-${k} ${drop ? 'drop' : ''} ${s.done && mode !== 'template' ? 'done' : ''}`}>
+            <button className="set-num" aria-label={`Set ${n} options`} onClick={() => setOpenSet(i)}>
+              {drop ? 'D' : labels[i].n}
             </button>
             <button className="prev ellipsis" onClick={() => copyPrev(s, p)} aria-label={`Use previous: ${prevLabel(p, exercise, settings)}`}>
               {prevLabel(p, exercise, settings)}
@@ -267,9 +293,63 @@ export function ExerciseCard({
         );
       })}
 
-      <button className="btn ghost small" onClick={() => addSet(holder, holderId, we.id)}>
-        <Icon name="plus" size={16} /> Add set
-      </button>
+      <div className="row add-set-row">
+        <button className="btn ghost small" onClick={() => addSet(holder, holderId, we.id)}>
+          <Icon name="plus" size={16} /> Add set
+        </button>
+        {canDrop && we.sets.length > 0 && (
+          <button className="btn ghost small" onClick={() => addDropSet(holder, holderId, we.id, wu)}>
+            <Icon name="plus" size={16} /> Drop set
+          </button>
+        )}
+      </div>
+
+      {openSet != null && we.sets[openSet] && (
+        <Sheet
+          title={isDrop(we.sets, openSet) ? `Drop set after set ${labels[openSet].n}` : `Set ${labels[openSet].n}`}
+          onClose={() => setOpenSet(null)}
+        >
+          <div className="list">
+            {canDrop && (
+              <MenuItem
+                icon="plus"
+                label={isDrop(we.sets, openSet) ? 'Add another drop' : 'Add drop set'}
+                onClick={() => {
+                  const s = we.sets[openSet];
+                  setOpenSet(null);
+                  void addDropSet(holder, holderId, we.id, wu, s.id);
+                }}
+              />
+            )}
+            {canDrop && openSet > 0 && (
+              <MenuItem
+                icon="reset"
+                label={isDrop(we.sets, openSet) ? 'Make it a regular set' : 'Make it a drop set'}
+                onClick={() => {
+                  const s = we.sets[openSet];
+                  setOpenSet(null);
+                  void setDrop(holder, holderId, we.id, s.id, !isDrop(we.sets, openSet));
+                }}
+              />
+            )}
+            <MenuItem
+              icon="trash"
+              label="Remove set"
+              danger
+              onClick={() => {
+                const i = openSet;
+                setOpenSet(null);
+                void delSet(we.sets[i], i);
+              }}
+            />
+          </div>
+          {canDrop && (
+            <p className="meta" style={{ padding: '10px 6px 0' }}>
+              A drop set follows the set before it straight away, with less weight and no rest.
+            </p>
+          )}
+        </Sheet>
+      )}
 
       {menu && (
         <Sheet title={exercise.name} onClose={() => setMenu(false)}>

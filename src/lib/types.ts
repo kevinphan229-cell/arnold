@@ -29,6 +29,8 @@ export interface SetEntry {
   durationSec?: number;
   distanceKm?: number;
   done: boolean;
+  /** Drop set: done right after the set before it, with less weight and no rest. */
+  drop?: boolean;
 }
 
 export interface WorkoutExercise {

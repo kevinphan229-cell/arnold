@@ -8,6 +8,7 @@ const GeneratedSet = z.object({
   reps: z.number().int().nullable(),
   duration_sec: z.number().int().nullable().describe('For timed holds and cardio'),
   distance: z.number().nullable().describe("For cardio, in the user's distance unit"),
+  drop: z.boolean().nullable().describe('True for a drop set: right after the set before it, lighter, no rest'),
 });
 
 export const GeneratedWorkout = z.object({
@@ -42,6 +43,7 @@ const LooseSet = z.object({
   reps: num.default(null),
   duration_sec: num.default(null),
   distance: num.default(null),
+  drop: z.boolean().nullable().catch(null),
 });
 
 const LooseWorkout = z.object({

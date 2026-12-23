@@ -11,8 +11,8 @@ const log = (s) => { step = s; console.log('•', s); };
 const PLAN = {
   name: 'Dumbbell Upper', summary: 'Upper body push/pull with dumbbells.',
   exercises: [
-    { name: 'Dumbbell Bench Press', kind: 'weight', muscles: ['Chest'], sets: [{ weight: 50, reps: 10, duration_sec: null, distance: null }, { weight: 50, reps: 10, duration_sec: null, distance: null }], note: 'Control the descent' },
-    { name: 'Renegade Row', kind: 'weight', muscles: ['Back'], sets: [{ weight: 30, reps: 8, duration_sec: null, distance: null }], note: null },
+    { name: 'Dumbbell Bench Press', kind: 'weight', muscles: ['Chest'], sets: [{ weight: 50, reps: 10, duration_sec: null, distance: null, drop: null }, { weight: 50, reps: 10, duration_sec: null, distance: null, drop: null }], note: 'Control the descent' },
+    { name: 'Renegade Row', kind: 'weight', muscles: ['Back'], sets: [{ weight: 30, reps: 8, duration_sec: null, distance: null, drop: null }], note: null },
   ],
 };
 function sse(text) {
@@ -125,9 +125,27 @@ function sse(text) {
   if ((await page.getByLabel('Set 2 weight in lb').first().inputValue()) !== '140') throw new Error('suggestion not applied');
   await shot('04b-suggestion');
   await page.getByLabel('Set 1 weight in lb').fill('145');
+  log('drop set');
+  await page.getByRole('button', { name: 'Set 1 options' }).first().click();
+  await page.getByRole('button', { name: 'Add drop set' }).waitFor();
+  await page.waitForTimeout(350);
+  await shot('04c-set-menu');
+  await page.getByRole('button', { name: 'Add drop set' }).click();
+  const dropW = page.getByLabel('Set 1 drop 1 weight in lb');
+  await dropW.waitFor();
+  if ((await dropW.inputValue()) !== '115') throw new Error('drop weight not ~20% lighter: ' + (await dropW.inputValue()));
+  if ((await page.getByLabel('Set 2 weight in lb').first().inputValue()) !== '140') throw new Error('drop set shifted set numbers');
+  await page.getByText('3 sets + 1 drop').waitFor();
+  await shot('04c-drop-open');
   await page.getByRole('button', { name: 'Mark set 1 done' }).first().click(); // reps filled from previous
   const reps = await page.getByLabel('Set 1 reps').inputValue();
   if (reps !== '8') throw new Error('reps not filled from previous: ' + reps);
+  await page.waitForTimeout(300);
+  if (await page.getByRole('timer', { name: 'Rest timer' }).count()) throw new Error('rest timer started before a drop set');
+  await page.getByLabel('Set 1 drop 1 reps').fill('6');
+  await page.getByRole('button', { name: 'Mark set 1 drop 1 done' }).click();
+  await page.getByRole('timer', { name: 'Rest timer' }).waitFor();
+  await shot('04c-drop-set');
   await page.getByRole('button', { name: 'Mark set 2 done' }).first().click();
   await page.getByRole('button', { name: 'Finish workout' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Finish' }).click();

@@ -96,7 +96,7 @@ Have fun.`;
   it('reads a fenced JSON block from a chat reply', () => {
     const p = parsePastedPlan(reply);
     expect(p.name).toBe('Leg Day');
-    expect(p.exercises[0].sets[0]).toEqual({ weight: 225, reps: 5, duration_sec: null, distance: null });
+    expect(p.exercises[0].sets[0]).toEqual({ weight: 225, reps: 5, duration_sec: null, distance: null, drop: null });
     expect(p.exercises[1].sets[0].duration_sec).toBe(45); // strings and missing fields are tolerated
   });
   it('reads bare JSON too', () => {

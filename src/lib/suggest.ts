@@ -66,7 +66,7 @@ export function suggestNext(ex: Exercise, sessions: Session[], s: Settings): Sug
   const u = s.weightUnit;
 
   if (ex.kind === 'weight') {
-    const loaded = last.sets.filter((x) => x.weightKg && x.reps);
+    const loaded = last.sets.filter((x) => x.weightKg && x.reps && !x.drop);
     if (!loaded.length) return undefined;
     const top = Math.max(...loaded.map((x) => x.weightKg!));
     const working = loaded.filter((x) => Math.abs(x.weightKg! - top) < 0.01);
@@ -98,7 +98,7 @@ export function suggestNext(ex: Exercise, sessions: Session[], s: Settings): Sug
   }
 
   if (ex.kind === 'reps') {
-    const reps = last.sets.map((x) => x.reps ?? 0).filter((r) => r > 0);
+    const reps = last.sets.filter((x) => !x.drop).map((x) => x.reps ?? 0).filter((r) => r > 0);
     if (!reps.length) return undefined;
     const first = reps[0];
     if (first >= 20)
